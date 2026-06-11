@@ -93,5 +93,29 @@ exports.downloadInvoicePDF = async (req, res) => {
     return res.status(404).json({ msg: "Invoice not found" });
   }
 
-  generateInvoicePDF(invoice, res);
+  await generateInvoicePDF(invoice, res);
+};
+
+// UPDATE STATUS
+exports.updateStatus = async (req, res) => {
+  try {
+    const updated = await Invoice.findByIdAndUpdate(
+      req.params.id, 
+      { status: req.body.status }, 
+      { new: true }
+    );
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// DELETE INVOICE
+exports.deleteInvoice = async (req, res) => {
+  try {
+    await Invoice.findByIdAndDelete(req.params.id);
+    res.json({ message: "Invoice deleted" });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 };

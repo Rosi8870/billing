@@ -11,7 +11,6 @@ connectDB();
 /* ---------- CORS ---------- */
 app.use(cors({
   origin: [
-    "http://localhost:5173",
     "https://billing-one-virid.vercel.app"
   ],
   credentials: true,
@@ -30,6 +29,7 @@ app.use("/api/customers", require("./routes/customer.routes"));
 app.use("/api/products", require("./routes/product.routes"));
 app.use("/api/invoices", require("./routes/invoice.routes"));
 app.use("/api/reports", require("./routes/report.routes"));
+app.use("/api/settings", require("./routes/settings.routes"));
 
 /* ---------- SERVER ---------- */
 const PORT = process.env.PORT || 5000;

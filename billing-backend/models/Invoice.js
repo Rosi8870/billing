@@ -21,6 +21,7 @@ const invoiceSchema = new mongoose.Schema({
   subTotal: Number,
   gstTotal: Number,
   grandTotal: Number,
+  status: { type: String, enum: ["Paid", "Pending", "Overdue"], default: "Pending" },
   createdAt: { type: Date, default: Date.now }
 });
 

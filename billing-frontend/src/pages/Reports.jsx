@@ -8,10 +8,10 @@ import {
 } from "recharts";
 
 const KpiCard = ({ title, value, accent }) => (
-  <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-white/5 backdrop-blur-xl p-5">
-    <div className={`absolute -top-10 -right-10 h-24 w-24 rounded-full blur-2xl ${accent}`} />
-    <p className="text-sm text-gray-400">{title}</p>
-    <h3 className="mt-2 text-3xl font-bold text-white">{value}</h3>
+  <div className="relative overflow-hidden glass-card p-6 group">
+    <div className={`absolute -top-10 -right-10 h-32 w-32 rounded-full blur-3xl opacity-50 group-hover:opacity-100 transition-opacity duration-500 ${accent}`} />
+    <p className="text-sm font-medium text-gray-400">{title}</p>
+    <h3 className="mt-2 text-4xl font-extrabold text-white">{value}</h3>
   </div>
 );
 
@@ -54,20 +54,20 @@ export default function Reports() {
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white">Reports</h1>
-          <p className="text-gray-400 text-sm">Sales & performance analytics</p>
+          <h1 className="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-white to-gray-400">Reports</h1>
+          <p className="text-gray-400 text-sm mt-1">Sales & performance analytics</p>
         </div>
 
         {/* Range Filter (UI-ready) */}
-        <div className="flex gap-2">
+        <div className="flex gap-2 p-1 bg-white/5 rounded-xl border border-white/5">
           {["7d", "30d", "90d"].map(r => (
             <button
               key={r}
               onClick={() => setRange(r)}
-              className={`rounded-lg px-4 py-2 text-sm transition
+              className={`rounded-lg px-4 py-2 text-sm font-semibold transition-all
                 ${range === r
-                  ? "bg-gradient-to-r from-blue-500 to-purple-600 text-white"
-                  : "bg-white/10 text-gray-300 hover:bg-white/15"}`}
+                  ? "bg-gradient-to-r from-blue-500 to-purple-600 text-white shadow-lg"
+                  : "text-gray-400 hover:text-white hover:bg-white/5"}`}
             >
               Last {r}
             </button>
@@ -77,29 +77,33 @@ export default function Reports() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <KpiCard title="Total Revenue" value={kpis.revenue} accent="bg-blue-500/30" />
-        <KpiCard title="Invoices" value={kpis.invoices} accent="bg-purple-500/30" />
-        <KpiCard title="Avg. Invoice" value={kpis.avg} accent="bg-emerald-500/30" />
+        <KpiCard title="Total Revenue" value={kpis.revenue} accent="bg-blue-500" />
+        <KpiCard title="Invoices" value={kpis.invoices} accent="bg-purple-500" />
+        <KpiCard title="Avg. Invoice" value={kpis.avg} accent="bg-emerald-500" />
       </div>
 
       {/* Charts */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {/* Daily Sales */}
-        <div className="rounded-2xl border border-white/10 bg-white/5 backdrop-blur-xl p-5">
-          <h3 className="text-white font-semibold mb-4">Daily Sales</h3>
-          <div className="h-64">
+        <div className="glass-card p-6">
+          <h3 className="text-lg font-bold text-white mb-6">Daily Sales</h3>
+          <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={daily}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
-                <XAxis dataKey="_id" stroke="#9ca3af" />
-                <YAxis stroke="#9ca3af" />
-                <Tooltip />
+              <LineChart data={daily} margin={{ left: 10 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#ffffff0a" vertical={false} />
+                <XAxis dataKey="_id" stroke="#6b7280" tick={{ fill: '#9ca3af', fontSize: 12 }} tickLine={false} axisLine={false} dy={10} />
+                <YAxis width={80} stroke="#6b7280" tick={{ fill: '#9ca3af', fontSize: 12 }} tickLine={false} axisLine={false} tickFormatter={(value) => `₹${value}`} />
+                <Tooltip 
+                  contentStyle={{ backgroundColor: '#030712', borderColor: '#ffffff1a', borderRadius: '12px', color: '#fff' }}
+                  itemStyle={{ color: '#60a5fa' }}
+                />
                 <Line
                   type="monotone"
                   dataKey="total"
                   stroke="#60a5fa"
-                  strokeWidth={2}
-                  dot={false}
+                  strokeWidth={3}
+                  dot={{ fill: '#030712', stroke: '#60a5fa', strokeWidth: 2, r: 4 }}
+                  activeDot={{ r: 6, fill: '#60a5fa' }}
                 />
               </LineChart>
             </ResponsiveContainer>
@@ -107,16 +111,20 @@ export default function Reports() {
         </div>
 
         {/* Monthly Sales */}
-        <div className="rounded-2xl border border-white/10 bg-white/5 backdrop-blur-xl p-5">
-          <h3 className="text-white font-semibold mb-4">Monthly Sales</h3>
-          <div className="h-64">
+        <div className="glass-card p-6">
+          <h3 className="text-lg font-bold text-white mb-6">Monthly Sales</h3>
+          <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={monthly}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
-                <XAxis dataKey="_id" stroke="#9ca3af" />
-                <YAxis stroke="#9ca3af" />
-                <Tooltip />
-                <Bar dataKey="total" fill="#a78bfa" radius={[8, 8, 0, 0]} />
+              <BarChart data={monthly} margin={{ left: 10 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#ffffff0a" vertical={false} />
+                <XAxis dataKey="_id" stroke="#6b7280" tick={{ fill: '#9ca3af', fontSize: 12 }} tickLine={false} axisLine={false} dy={10} />
+                <YAxis width={80} stroke="#6b7280" tick={{ fill: '#9ca3af', fontSize: 12 }} tickLine={false} axisLine={false} tickFormatter={(value) => `₹${value}`} />
+                <Tooltip 
+                  contentStyle={{ backgroundColor: '#030712', borderColor: '#ffffff1a', borderRadius: '12px', color: '#fff' }}
+                  itemStyle={{ color: '#a78bfa' }}
+                  cursor={{ fill: '#ffffff05' }}
+                />
+                <Bar dataKey="total" fill="#a78bfa" radius={[6, 6, 0, 0]} maxBarSize={50} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -124,16 +132,20 @@ export default function Reports() {
       </div>
 
       {/* Top Products */}
-      <div className="rounded-2xl border border-white/10 bg-white/5 backdrop-blur-xl p-5">
-        <h3 className="text-white font-semibold mb-4">Top Products</h3>
-        <div className="h-64">
+      <div className="glass-card p-6">
+        <h3 className="text-lg font-bold text-white mb-6">Top Products by Revenue</h3>
+        <div className="h-80">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={topProducts}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
-              <XAxis dataKey="_id" stroke="#9ca3af" />
-              <YAxis stroke="#9ca3af" />
-              <Tooltip />
-              <Bar dataKey="revenue" fill="#34d399" radius={[8, 8, 0, 0]} />
+            <BarChart data={topProducts} margin={{ left: 10 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#ffffff0a" vertical={false} />
+              <XAxis dataKey="_id" stroke="#6b7280" tick={{ fill: '#9ca3af', fontSize: 12 }} tickLine={false} axisLine={false} dy={10} />
+              <YAxis width={80} stroke="#6b7280" tick={{ fill: '#9ca3af', fontSize: 12 }} tickLine={false} axisLine={false} tickFormatter={(value) => `₹${value}`} />
+              <Tooltip 
+                  contentStyle={{ backgroundColor: '#030712', borderColor: '#ffffff1a', borderRadius: '12px', color: '#fff' }}
+                  itemStyle={{ color: '#34d399' }}
+                  cursor={{ fill: '#ffffff05' }}
+              />
+              <Bar dataKey="revenue" fill="#34d399" radius={[6, 6, 0, 0]} maxBarSize={60} />
             </BarChart>
           </ResponsiveContainer>
         </div>

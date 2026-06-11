@@ -1,6 +1,15 @@
 const PDFDocument = require("pdfkit");
+const Settings = require("../models/Settings");
 
-module.exports = function generateInvoicePDF(invoice, res) {
+module.exports = async function generateInvoicePDF(invoice, res) {
+  const settings = await Settings.findOne() || {
+    businessName: "BillPro Inc.",
+    address: "123 Business Street, Tech City",
+    phone: "+1 234 567 890",
+    email: "contact@billpro.com",
+    gstNumber: "GSTIN123456789"
+  };
+
   const doc = new PDFDocument({ size: "A4", margin: 40 });
 
   /* ---------------- RESPONSE ---------------- */
@@ -28,13 +37,15 @@ module.exports = function generateInvoicePDF(invoice, res) {
   doc
     .font("Helvetica-Bold")
     .fontSize(14)
-    .text("Sojan's BillPro", 40, 40);
+    .text(settings.businessName, 40, 40);
 
   doc
     .font("Helvetica")
     .fontSize(9)
-    .text("Nagercoil, Tamil Nadu, India")
-    .text("GSTIN: 29ABCDE1234F1Z5");
+    .text(settings.address)
+    .text(`Phone: ${settings.phone}`)
+    .text(`Email: ${settings.email}`)
+    .text(`GSTIN: ${settings.gstNumber}`);
 
   doc
     .font("Helvetica-Bold")
