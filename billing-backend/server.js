@@ -9,21 +9,35 @@ const app = express();
 connectDB();
 
 /* ---------- CORS ---------- */
-app.use(cors({
-  origin: [
-    "https://billing-one-virid.vercel.app"
-  ],
+const allowedOrigins = [
+  "https://billing-one-virid.vercel.app",
+  "http://localhost:5173",
+  "http://localhost:3000",
+  ...(process.env.CLIENT_URL ? [process.env.CLIENT_URL] : []),
+];
+
+const corsOptions = {
+  origin: (origin, callback) => {
+    // Allow requests with no origin (e.g. curl, mobile apps, server-to-server)
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      callback(new Error("Not allowed by CORS"));
+    }
+  },
   credentials: true,
   methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization"]
-}));
+  allowedHeaders: ["Content-Type", "Authorization"],
+};
 
-app.options("*", cors());
+app.use(cors(corsOptions));
+app.options("*", cors(corsOptions));
 
 /* ---------- BODY PARSER ---------- */
 app.use(express.json());
 
 /* ---------- ROUTES ---------- */
+app.get("/api/health", (req, res) => res.json({ ok: true }));
 app.use("/api/auth", require("./routes/auth.routes"));
 app.use("/api/customers", require("./routes/customer.routes"));
 app.use("/api/products", require("./routes/product.routes"));

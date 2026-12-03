@@ -1,5 +1,8 @@
 const router = require("express").Router();
 const controller = require("../controllers/invoice.controller");
+const auth = require("../middleware/authMiddleware");
+
+router.use(auth);
 
 router.post("/", controller.createInvoice);
 router.get("/", controller.getInvoices);

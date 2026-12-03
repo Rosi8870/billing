@@ -1,8 +1,9 @@
 import { useState, useContext } from "react";
 import axios from "../api/axios";
-import { AuthContext } from "../context/AuthContext";
+import { AuthContext } from "../context/authContextObject";
 import { Link, useNavigate } from "react-router-dom";
-import { Zap, Mail, Lock, User as UserIcon, ArrowRight, Eye, EyeOff } from "lucide-react";
+import { Mail, Lock, User as UserIcon, ArrowRight, Eye, EyeOff } from "lucide-react";
+import BrandLogo from "../components/BrandLogo";
 
 export default function Signup() {
   const [name, setName] = useState("");
@@ -25,98 +26,104 @@ export default function Signup() {
       setLoading(true);
       setError("");
       const res = await axios.post("/auth/register", { name, email, password });
-      
+
       if (res.data.token) {
-        login(res.data.token);
+        login(res.data.token, res.data.user);
         navigate("/dashboard");
       } else {
         navigate("/");
       }
-    } catch {
-      setError("Registration failed. Please try again.");
+    } catch (err) {
+      setError(err.response?.data?.msg || "Registration failed. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#030712] relative overflow-hidden font-sans text-white">
-      {/* Deep Background Glows */}
-      <div className="absolute top-[-20%] right-[-10%] w-[60%] h-[60%] rounded-full bg-purple-600/10 blur-[120px] pointer-events-none animate-pulse-glow" />
-      <div className="absolute bottom-[-20%] left-[-10%] w-[60%] h-[60%] rounded-full bg-blue-600/10 blur-[120px] pointer-events-none animate-pulse-glow" style={{ animationDelay: '2s' }} />
+    <div className="min-h-screen flex items-center justify-center bg-[#09090b] text-zinc-100 px-4 relative overflow-hidden">
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[300px] bg-amber-500/[0.06] blur-[120px] pointer-events-none" />
 
-      {/* Main Container */}
-      <div className="w-full max-w-[420px] p-6 relative z-10 animate-fade-in">
-        
+      <div className="w-full max-w-[420px] relative z-10">
         {/* Header */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-500 to-purple-600 shadow-[0_0_30px_rgba(59,130,246,0.3)] mb-6 animate-float">
-            <Zap size={28} className="text-white" fill="currentColor" />
+          <div className="inline-flex items-center justify-center mb-5">
+            <BrandLogo size={54} />
           </div>
-          <h1 className="text-3xl font-extrabold tracking-tight mb-2">Create an account</h1>
-          <p className="text-gray-400">Join BillPro to manage your business</p>
+          <h1 className="text-2xl font-extrabold tracking-tight text-white">
+            Create your Ledger<span className="text-amber-400">Flow</span> account
+          </h1>
+          <p className="text-zinc-400 text-sm mt-1.5">
+            Start managing POS, inventory &amp; invoices
+          </p>
         </div>
 
         {/* Card */}
-        <div className="glass-card p-8">
+        <div className="pro-card p-7">
           {error && (
-            <div className="mb-6 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm text-center font-medium animate-slide-in">
+            <div className="mb-5 p-3 rounded-xl bg-red-500/10 border border-red-500/25 text-red-400 text-sm text-center font-medium">
               {error}
             </div>
           )}
 
-          <form onSubmit={handleSignup} className="space-y-5">
+          <form onSubmit={handleSignup} className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-gray-300 ml-1">Full Name</label>
+              <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                Full Name
+              </label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-gray-500">
-                  <UserIcon size={18} />
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-zinc-500">
+                  <UserIcon size={17} />
                 </div>
                 <input
                   type="text"
                   value={name}
                   placeholder="John Doe"
-                  className="input w-full !pl-11"
+                  className="input w-full !pl-10"
                   onChange={(e) => setName(e.target.value)}
                 />
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-gray-300 ml-1">Email Address</label>
+              <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                Email Address
+              </label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-gray-500">
-                  <Mail size={18} />
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-zinc-500">
+                  <Mail size={17} />
                 </div>
                 <input
                   type="email"
                   value={email}
                   placeholder="admin@example.com"
-                  className="input w-full !pl-11"
+                  className="input w-full !pl-10"
                   onChange={(e) => setEmail(e.target.value)}
                 />
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-gray-300 ml-1">Password</label>
+              <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                Password
+              </label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-gray-500">
-                  <Lock size={18} />
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-zinc-500">
+                  <Lock size={17} />
                 </div>
                 <input
                   type={showPassword ? "text" : "password"}
                   value={password}
-                  placeholder="••••••••"
-                  className="input w-full !pl-11 !pr-11"
+                  placeholder="Min. 6 characters"
+                  className="input w-full !pl-10 !pr-10"
                   onChange={(e) => setPassword(e.target.value)}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-500 hover:text-gray-300 transition-colors focus:outline-none"
+                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-zinc-500 hover:text-zinc-200 transition-colors focus:outline-none"
                 >
-                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                 </button>
               </div>
             </div>
@@ -124,22 +131,25 @@ export default function Signup() {
             <button
               type="submit"
               disabled={loading}
-              className={`w-full group flex justify-center items-center gap-2 py-3 mt-2 rounded-xl font-bold transition-all duration-300 shadow-lg
-                ${loading
-                  ? "bg-white/10 text-gray-400 cursor-not-allowed"
-                  : "bg-white text-[#030712] hover:bg-gray-200 hover:shadow-white/20 hover:-translate-y-0.5"
+              className={`w-full group flex justify-center items-center gap-2 py-3 mt-2 rounded-xl font-bold text-sm transition-all
+                ${
+                  loading
+                    ? "bg-zinc-800 text-zinc-500 cursor-not-allowed"
+                    : "bg-amber-400 text-zinc-950 hover:bg-amber-300"
                 }`}
             >
-              {loading ? "Creating account..." : "Sign Up"}
-              {!loading && <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" />}
+              {loading ? "Creating account..." : "Create Account"}
+              {!loading && (
+                <ArrowRight size={17} className="group-hover:translate-x-0.5 transition-transform" />
+              )}
             </button>
           </form>
         </div>
 
         {/* Footer */}
-        <p className="text-center text-sm text-gray-400 mt-8">
+        <p className="text-center text-sm text-zinc-500 mt-6">
           Already have an account?{" "}
-          <Link to="/" className="text-white font-medium hover:underline transition-all hover:text-blue-400">
+          <Link to="/" className="text-amber-400 font-semibold hover:text-amber-300">
             Sign in instead
           </Link>
         </p>

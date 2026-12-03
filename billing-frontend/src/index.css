@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -6,69 +6,56 @@
 
 @layer base {
   body {
-    font-family: 'Inter', sans-serif;
-    background-color: #030712; /* Deepest gray/black */
-    color: #f3f4f6;
+    font-family: 'Outfit', sans-serif;
+    background-color: #09090b;
+    color: #fafafa;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .font-mono-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
   }
 }
 
 @layer utilities {
-  .glass {
-    @apply bg-white/5 backdrop-blur-xl border border-white/10;
+  .pro-card {
+    @apply bg-[#121216] border border-white/[0.08] rounded-2xl
+    shadow-[0_1px_0_0_rgba(255,255,255,0.04)_inset,0_12px_32px_-12px_rgba(0,0,0,0.7)]
+    transition-all duration-200;
   }
-  
-  .glass-card {
-    @apply glass rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.12)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.2)] transition-all duration-300;
-  }
-  
-  .text-gradient {
-    @apply bg-clip-text text-transparent bg-gradient-to-r from-white to-gray-400;
-  }
-}
 
-@keyframes float {
-  0% { transform: translateY(0px); }
-  50% { transform: translateY(-10px); }
-  100% { transform: translateY(0px); }
-}
-.animate-float {
-  animation: float 6s ease-in-out infinite;
-}
-
-@keyframes pulse-glow {
-  0%, 100% { opacity: 0.4; }
-  50% { opacity: 0.8; }
-}
-.animate-pulse-glow {
-  animation: pulse-glow 4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  .pro-card-hover {
+    @apply pro-card hover:border-amber-500/30 hover:bg-[#16161b];
+  }
 }
 
 .input {
-  @apply bg-gray-900/50 border border-white/10 rounded-xl px-4 py-2.5
-  text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all;
+  @apply bg-[#09090b] border border-white/10 rounded-xl px-4 py-2.5
+  text-zinc-100 placeholder-zinc-500
+  focus:outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/15 transition-all;
 }
 
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #030712;
+  background: #09090b;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1f2937;
-  border-radius: 4px;
+  background: #27272a;
+  border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #374151;
+  background: #3f3f46;
 }
 
-/* Firefox */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #1f2937 #030712;
+  scrollbar-color: #27272a #09090b;
 }

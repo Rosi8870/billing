@@ -25,13 +25,11 @@ export default function SidebarTooltip({ targetRef, text, show }) {
       }}
       className="
         fixed z-[100000]
-        rounded-lg bg-[#0b0f1a]
-        border border-white/10
+        rounded-lg bg-slate-900
         px-3 py-1.5
-        text-xs text-white
-        shadow-2xl
+        text-xs font-medium text-white
+        shadow-lg
         pointer-events-none
-        animate-fade-in
       "
     >
       {text}

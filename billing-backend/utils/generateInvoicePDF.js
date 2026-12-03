@@ -31,7 +31,7 @@ module.exports = async function generateInvoicePDF(invoice, res) {
       .stroke();
   };
 
-  const currency = (v) => `₹${Number(v).toFixed(2)}`;
+  const currency = (v) => `Rs. ${Number(v || 0).toFixed(2)}`;
 
   /* ---------------- HEADER ---------------- */
   doc
@@ -74,10 +74,15 @@ module.exports = async function generateInvoicePDF(invoice, res) {
   doc
     .font("Helvetica")
     .fontSize(10)
-    .text(invoice.customer.name, 40, 140);
+    .text(invoice.customer?.name || "Walk-in Customer", 40, 140);
 
-  if (invoice.customer.gstNumber) {
-    doc.text(`GSTIN: ${invoice.customer.gstNumber}`, 40, 155);
+  let billToY = 155;
+  if (invoice.customer?.phone) {
+    doc.text(`Phone: ${invoice.customer.phone}`, 40, billToY);
+    billToY += 15;
+  }
+  if (invoice.customer?.gstNumber) {
+    doc.text(`GSTIN: ${invoice.customer.gstNumber}`, 40, billToY);
   }
 
   /* ---------------- TABLE HEADER ---------------- */
@@ -99,14 +104,24 @@ module.exports = async function generateInvoicePDF(invoice, res) {
   const rowHeight = 20;
 
   invoice.items.forEach((item) => {
+    if (rowY > 700) {
+      doc.addPage();
+      rowY = 50;
+    }
+
     doc.text(item.name, 40, rowY, { width: 200 });
-    doc.text(item.quantity, 260, rowY, { width: 40, align: "right" });
+    doc.text(String(item.quantity), 260, rowY, { width: 40, align: "right" });
     doc.text(currency(item.price), 310, rowY, { width: 70, align: "right" });
     doc.text(`${item.gstPercent}%`, 390, rowY, { width: 50, align: "right" });
     doc.text(currency(item.total), 450, rowY, { width: 90, align: "right" });
 
     rowY += rowHeight;
   });
+
+  if (rowY > 680) {
+    doc.addPage();
+    rowY = 50;
+  }
 
   drawLine(rowY);
 

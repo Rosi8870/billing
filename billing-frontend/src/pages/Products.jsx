@@ -1,63 +1,107 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import api from "../api/axios";
-import { Edit2, Trash2, PackageSearch, AlertCircle, Plus } from "lucide-react";
+import {
+  Edit2,
+  Trash2,
+  PackageSearch,
+  AlertCircle,
+  Plus,
+  Search,
+  Download,
+  Barcode,
+  Wand2,
+  Camera,
+} from "lucide-react";
+import { useToast } from "../components/ui/toastContext";
+import BarcodeScannerModal from "../components/BarcodeScannerModal";
 
 export default function Products() {
   const [products, setProducts] = useState([]);
+  const [search, setSearch] = useState("");
   const [form, setForm] = useState({
     name: "",
+    barcode: "",
     price: "",
     gstPercent: "",
-    stock: ""
+    stock: "",
   });
   const [loading, setLoading] = useState(false);
   const [editingId, setEditingId] = useState(null);
-  
-  // Modal state
+
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [productToDelete, setProductToDelete] = useState(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const toast = useToast();
 
   const loadProducts = async () => {
-    const res = await api.get("/products");
-    setProducts(res.data);
+    try {
+      const res = await api.get("/products");
+      setProducts(res.data);
+    } catch {
+      toast.show("error", "Failed to load products");
+    }
   };
 
   useEffect(() => {
-    loadProducts();
-  }, []);
+    let cancelled = false;
+    api
+      .get("/products")
+      .then((res) => {
+        if (!cancelled) setProducts(res.data);
+      })
+      .catch(() => {
+        if (!cancelled) toast.show("error", "Failed to load products");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [toast]);
 
   const addProduct = async () => {
     if (!form.name || !form.price) return;
     setLoading(true);
-    
-    const payload = {
-      name: form.name,
-      price: Number(form.price),
-      gstPercent: Number(form.gstPercent || 0),
-      stock: Number(form.stock || 0),
-    };
+    try {
+      const payload = {
+        name: form.name,
+        barcode: form.barcode.trim(),
+        price: Number(form.price),
+        gstPercent: Number(form.gstPercent || 0),
+        stock: Number(form.stock || 0),
+      };
 
-    if (editingId) {
-      await api.put(`/products/${editingId}`, payload);
-      setEditingId(null);
-    } else {
-      await api.post("/products", payload);
+      if (editingId) {
+        await api.put(`/products/${editingId}`, payload);
+        setEditingId(null);
+        toast.show("success", "Product updated");
+      } else {
+        await api.post("/products", payload);
+        toast.show("success", "Product added");
+      }
+
+      setForm({ name: "", barcode: "", price: "", gstPercent: "", stock: "" });
+      loadProducts();
+    } catch (err) {
+      toast.show("error", err.response?.data?.msg || "Failed to save product");
+    } finally {
+      setLoading(false);
     }
-    
-    setForm({ name: "", price: "", gstPercent: "", stock: "" });
-    setLoading(false);
-    loadProducts();
   };
 
   const editProduct = (p) => {
     setEditingId(p._id);
     setForm({
       name: p.name,
+      barcode: p.barcode || "",
       price: p.price,
       gstPercent: p.gstPercent,
-      stock: p.stock
+      stock: p.stock,
     });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const generateBarcode = () => {
+    const code = "890" + String(Date.now()).slice(-9) + Math.floor(Math.random() * 10);
+    setForm((prev) => ({ ...prev, barcode: code }));
   };
 
   const confirmDelete = (p) => {
@@ -67,16 +111,29 @@ export default function Products() {
 
   const deleteProduct = async () => {
     if (!productToDelete) return;
-    await api.delete(`/products/${productToDelete._id}`);
-    setDeleteModalOpen(false);
-    setProductToDelete(null);
-    loadProducts();
+    try {
+      await api.delete(`/products/${productToDelete._id}`);
+      setDeleteModalOpen(false);
+      setProductToDelete(null);
+      toast.show("success", "Product deleted");
+      loadProducts();
+    } catch {
+      toast.show("error", "Failed to delete product");
+    }
+  };
+
+  const escapeCSV = (val) => {
+    const str = String(val ?? "");
+    const safe = /^[=+\-@]/.test(str) ? `'${str}` : str;
+    return `"${safe.replace(/"/g, '""')}"`;
   };
 
   const exportCSV = () => {
     const csv = [
-      ["Name", "Price", "GST", "Stock"].join(","),
-      ...products.map(p => [p.name, p.price, p.gstPercent, p.stock].join(","))
+      ["Name", "Barcode", "Price", "GST", "Stock"].join(","),
+      ...products.map((p) =>
+        [p.name, p.barcode || "", p.price, p.gstPercent, p.stock].map(escapeCSV).join(",")
+      ),
     ].join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
@@ -84,77 +141,136 @@ export default function Products() {
     a.href = url;
     a.download = "products.csv";
     a.click();
+    URL.revokeObjectURL(url);
   };
+
+  const filteredProducts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return q
+      ? products.filter(
+          (p) =>
+            p.name?.toLowerCase().includes(q) ||
+            p.barcode?.toLowerCase().includes(q)
+        )
+      : products;
+  }, [products, search]);
 
   return (
     <div className="space-y-6 relative">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-white to-gray-400">Products</h1>
-          <p className="text-gray-400 text-sm mt-1">Manage inventory & pricing</p>
+          <h1 className="text-2xl font-extrabold text-white tracking-tight">Products</h1>
+          <p className="text-zinc-400 text-sm mt-0.5">Manage inventory, barcodes &amp; GST rates</p>
         </div>
         <button
           onClick={exportCSV}
-          className="px-5 py-2.5 bg-white/5 border border-white/10 hover:bg-white/10 text-white rounded-xl transition-all duration-300 text-sm font-semibold shadow-lg hover:shadow-white/5"
+          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#121216] border border-white/10 hover:border-white/20 text-zinc-200 rounded-xl transition-all text-sm font-semibold"
         >
-          Export CSV
+          <Download size={16} /> Export CSV
         </button>
       </div>
 
       {/* Add/Edit Product Card */}
-      <div className="glass-card p-6">
-        <h3 className="text-lg font-bold text-white mb-5 flex items-center gap-2">
-          {editingId ? <Edit2 size={18} className="text-blue-400" /> : <Plus size={18} className="text-emerald-400" />}
+      <div className="pro-card p-6">
+        <h3 className="text-base font-bold text-white mb-4 flex items-center gap-2">
+          {editingId ? (
+            <Edit2 size={17} className="text-amber-400" />
+          ) : (
+            <Plus size={17} className="text-amber-400" />
+          )}
           {editingId ? "Edit Product" : "Add New Product"}
         </h3>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
           <div>
-            <label className="block text-xs font-medium text-gray-400 mb-1.5 ml-1">Product Name</label>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+              Product Name
+            </label>
             <input
-              placeholder="e.g. Premium Plan"
+              placeholder="e.g. Mineral Water"
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
               className="input w-full"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-gray-400 mb-1.5 ml-1">Price (₹)</label>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+              Barcode / SKU
+            </label>
+            <div className="flex gap-1.5">
+              <div className="relative flex-1 min-w-0">
+                <Barcode size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
+                <input
+                  placeholder="Scan or type"
+                  value={form.barcode}
+                  onChange={(e) => setForm({ ...form, barcode: e.target.value })}
+                  className="input w-full !pl-8 font-mono-num text-sm"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setCameraOpen(true)}
+                title="Scan barcode with camera"
+                className="px-2.5 rounded-xl border border-amber-400/25 bg-amber-400/10 hover:bg-amber-400/20 text-amber-400 transition-colors"
+              >
+                <Camera size={15} />
+              </button>
+              <button
+                type="button"
+                onClick={generateBarcode}
+                title="Auto-generate barcode"
+                className="px-2.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-zinc-300 transition-colors"
+              >
+                <Wand2 size={15} />
+              </button>
+            </div>
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+              Price (₹)
+            </label>
             <input
               placeholder="0.00"
               type="number"
               value={form.price}
               onChange={(e) => setForm({ ...form, price: e.target.value })}
-              className="input w-full"
+              className="input w-full font-mono-num"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-gray-400 mb-1.5 ml-1">GST %</label>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+              GST %
+            </label>
             <input
               placeholder="18"
               type="number"
               value={form.gstPercent}
               onChange={(e) => setForm({ ...form, gstPercent: e.target.value })}
-              className="input w-full"
+              className="input w-full font-mono-num"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-gray-400 mb-1.5 ml-1">Stock</label>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+              Stock
+            </label>
             <input
               placeholder="100"
               type="number"
               value={form.stock}
               onChange={(e) => setForm({ ...form, stock: e.target.value })}
-              className="input w-full"
+              className="input w-full font-mono-num"
             />
           </div>
         </div>
-        <div className="mt-6 flex items-center gap-3">
+        <div className="mt-5 flex items-center gap-3">
           <button
             onClick={addProduct}
             disabled={loading || !form.name || !form.price}
-            className={`inline-flex items-center gap-2 rounded-xl px-6 py-2.5 font-bold text-white transition-all shadow-lg
-              ${(loading || !form.name || !form.price) ? "bg-white/5 text-gray-500 cursor-not-allowed border border-white/5" : "bg-gradient-to-r from-blue-500 to-purple-600 hover:scale-[1.02] hover:shadow-blue-500/25"}`}
+            className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 font-bold text-sm transition-all ${
+              loading || !form.name || !form.price
+                ? "bg-zinc-800 text-zinc-500 cursor-not-allowed"
+                : "bg-amber-400 hover:bg-amber-300 text-zinc-950"
+            }`}
           >
             {loading ? "Saving..." : editingId ? "Update Product" : "Save Product"}
           </button>
@@ -162,9 +278,9 @@ export default function Products() {
             <button
               onClick={() => {
                 setEditingId(null);
-                setForm({ name: "", price: "", gstPercent: "", stock: "" });
+                setForm({ name: "", barcode: "", price: "", gstPercent: "", stock: "" });
               }}
-              className="inline-flex items-center rounded-xl px-6 py-2.5 font-semibold text-gray-300 hover:bg-white/10 hover:text-white transition-all border border-transparent hover:border-white/10"
+              className="inline-flex items-center rounded-xl px-5 py-2.5 font-semibold text-sm text-zinc-400 hover:bg-white/5 transition-all"
             >
               Cancel
             </button>
@@ -173,51 +289,78 @@ export default function Products() {
       </div>
 
       {/* Products Table */}
-      <div className="glass-card overflow-hidden">
-        {products.length > 0 ? (
+      <div className="pro-card overflow-hidden">
+        <div className="px-6 py-4 border-b border-white/[0.07] bg-white/[0.02] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <h3 className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">
+            Inventory ({filteredProducts.length})
+          </h3>
+          <div className="relative w-full sm:w-64">
+            <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search products or barcode..."
+              className="input w-full !pl-9 !py-2 text-sm"
+            />
+          </div>
+        </div>
+        {filteredProducts.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
-              <thead className="bg-white/5 border-b border-white/10 text-gray-400 text-xs uppercase tracking-wider">
+              <thead className="bg-white/[0.02] border-b border-white/[0.07] text-zinc-500 text-[11px] uppercase tracking-wider font-bold">
                 <tr>
-                  <th className="px-6 py-4 font-semibold">Name</th>
-                  <th className="px-6 py-4 font-semibold">Price</th>
-                  <th className="px-6 py-4 font-semibold">GST</th>
-                  <th className="px-6 py-4 font-semibold">Stock</th>
-                  <th className="px-6 py-4 font-semibold text-right">Actions</th>
+                  <th className="px-6 py-3.5">Name</th>
+                  <th className="px-6 py-3.5">Barcode</th>
+                  <th className="px-6 py-3.5">Price</th>
+                  <th className="px-6 py-3.5">GST</th>
+                  <th className="px-6 py-3.5">Stock</th>
+                  <th className="px-6 py-3.5 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/5">
-                {products.map((p) => (
-                  <tr
-                    key={p._id}
-                    className="hover:bg-white/[0.02] transition-colors group"
-                  >
-                    <td className="px-6 py-4 font-semibold text-white">
-                      {p.name}
+              <tbody className="divide-y divide-white/[0.05]">
+                {filteredProducts.map((p) => (
+                  <tr key={p._id} className="hover:bg-white/[0.02] transition-colors">
+                    <td className="px-6 py-4 font-semibold text-white">{p.name}</td>
+                    <td className="px-6 py-4 text-zinc-400 font-mono-num text-xs">
+                      {p.barcode ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/5 text-zinc-300 border border-white/10">
+                          {p.barcode}
+                        </span>
+                      ) : (
+                        "—"
+                      )}
                     </td>
-                    <td className="px-6 py-4 text-gray-300 font-medium">
+                    <td className="px-6 py-4 text-amber-400 font-bold font-mono-num">
                       ₹{p.price.toLocaleString()}
                     </td>
-                    <td className="px-6 py-4 text-gray-400">
-                      {p.gstPercent}%
-                    </td>
+                    <td className="px-6 py-4 text-zinc-400 font-mono-num">{p.gstPercent}%</td>
                     <td className="px-6 py-4">
                       <span
-                        className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-bold ring-1 ring-inset
-                          ${p.stock > 10
-                            ? "bg-emerald-500/10 text-emerald-400 ring-emerald-500/20"
-                            : "bg-red-500/10 text-red-400 ring-red-500/20"}`}
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold border font-mono-num ${
+                          p.stock > 10
+                            ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
+                            : "bg-red-500/10 text-red-400 border-red-500/20"
+                        }`}
                       >
                         {p.stock}
                       </span>
                     </td>
                     <td className="px-6 py-4 text-right">
-                      <div className="flex justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <button onClick={() => editProduct(p)} className="p-2 rounded-lg bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 transition-colors" title="Edit">
-                          <Edit2 size={16} />
+                      <div className="flex justify-end gap-1.5">
+                        <button
+                          onClick={() => editProduct(p)}
+                          className="p-2 rounded-lg bg-white/5 text-zinc-300 hover:bg-white/10 hover:text-white transition-colors"
+                          title="Edit"
+                        >
+                          <Edit2 size={15} />
                         </button>
-                        <button onClick={() => confirmDelete(p)} className="p-2 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors" title="Delete">
-                          <Trash2 size={16} />
+                        <button
+                          onClick={() => confirmDelete(p)}
+                          className="p-2 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors"
+                          title="Delete"
+                        >
+                          <Trash2 size={15} />
                         </button>
                       </div>
                     </td>
@@ -227,43 +370,46 @@ export default function Products() {
             </table>
           </div>
         ) : (
-          /* Empty State */
           <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
-            <div className="w-16 h-16 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center mb-4">
-              <PackageSearch size={32} className="text-gray-500" />
+            <div className="w-14 h-14 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center mb-4">
+              <PackageSearch size={28} className="text-zinc-500" />
             </div>
-            <h3 className="text-lg font-bold text-white mb-1">No products found</h3>
-            <p className="text-gray-400 text-sm max-w-sm">You haven't added any products yet. Create your first product above to get started.</p>
+            <h3 className="text-base font-bold text-white mb-1">No products found</h3>
+            <p className="text-zinc-500 text-sm max-w-sm">
+              Add your first product above or adjust your search filter.
+            </p>
           </div>
         )}
       </div>
 
       {/* Delete Confirmation Modal */}
       {deleteModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="glass-card w-full max-w-sm p-6 shadow-2xl animate-in zoom-in-95 duration-200">
-            <div className="flex items-center gap-4 mb-4">
-              <div className="w-10 h-10 rounded-full bg-red-500/20 flex items-center justify-center shrink-0">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+          <div className="bg-[#121216] border border-white/10 rounded-2xl w-full max-w-sm p-6 shadow-2xl">
+            <div className="flex items-center gap-3.5 mb-4">
+              <div className="w-10 h-10 rounded-full bg-red-500/15 flex items-center justify-center shrink-0">
                 <AlertCircle size={20} className="text-red-400" />
               </div>
               <div>
-                <h3 className="text-lg font-bold text-white">Delete Product</h3>
-                <p className="text-sm text-gray-400">This action cannot be undone.</p>
+                <h3 className="text-base font-bold text-white">Delete Product</h3>
+                <p className="text-xs text-zinc-400">This action cannot be undone.</p>
               </div>
             </div>
-            <div className="bg-white/5 rounded-lg p-3 mb-6 border border-white/5">
-              <p className="text-sm font-medium text-white truncate">{productToDelete?.name}</p>
+            <div className="bg-[#09090b] rounded-xl p-3 mb-5 border border-white/10">
+              <p className="text-sm font-semibold text-white truncate">
+                {productToDelete?.name}
+              </p>
             </div>
-            <div className="flex gap-3 justify-end">
+            <div className="flex gap-2.5 justify-end">
               <button
                 onClick={() => setDeleteModalOpen(false)}
-                className="px-4 py-2 rounded-xl text-sm font-semibold text-gray-300 hover:bg-white/10 transition-colors"
+                className="px-4 py-2 rounded-xl text-sm font-semibold text-zinc-400 hover:bg-white/5 transition-colors"
               >
                 Cancel
               </button>
               <button
                 onClick={deleteProduct}
-                className="px-4 py-2 rounded-xl text-sm font-semibold bg-red-500 hover:bg-red-600 text-white shadow-lg shadow-red-500/20 transition-all"
+                className="px-4 py-2 rounded-xl text-sm font-semibold bg-red-600 hover:bg-red-700 text-white transition-all"
               >
                 Delete
               </button>
@@ -271,6 +417,15 @@ export default function Products() {
           </div>
         </div>
       )}
+
+      <BarcodeScannerModal
+        open={cameraOpen}
+        onClose={() => setCameraOpen(false)}
+        onDetected={(code) => {
+          setForm((prev) => ({ ...prev, barcode: code }));
+          toast.show("success", `Scanned barcode: ${code}`);
+        }}
+      />
     </div>
   );
 }

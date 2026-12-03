@@ -1,321 +1,574 @@
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, Link } from "react-router-dom";
 import api from "../api/axios";
-import Input from "../components/ui/Input";
 import Dropdown from "../components/ui/Dropdown";
-import { Plus, Trash2, Receipt, Search, ArrowLeft } from "lucide-react";
-import { useToast } from "../components/ui/Toast";
-import { Link } from "react-router-dom";
+import BarcodeScannerModal from "../components/BarcodeScannerModal";
+import {
+  Plus,
+  Minus,
+  Trash2,
+  ArrowLeft,
+  Barcode,
+  Camera,
+  UserPlus,
+  X,
+  Search,
+  ShoppingBag,
+} from "lucide-react";
+import { useToast } from "../components/ui/toastContext";
 
 export default function CreateInvoice() {
   const [customers, setCustomers] = useState([]);
   const [products, setProducts] = useState([]);
-  const [customerId, setCustomerId] = useState("");
-  const [items, setItems] = useState([
-    { productId: "", qty: 1, price: 0, gst: 0, total: 0 },
-  ]);
+  const [customerId, setCustomerId] = useState("walk-in");
+  const [status, setStatus] = useState("Paid");
+  const [items, setItems] = useState([]);
   const [saving, setSaving] = useState(false);
+
+  // POS Quick-Tap Product Search & Barcode Scanner
+  const [productQuery, setProductQuery] = useState("");
+  const [barcodeInput, setBarcodeInput] = useState("");
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const barcodeRef = useRef(null);
+
+  // Quick-add customer modal
+  const [custModalOpen, setCustModalOpen] = useState(false);
+  const [newCust, setNewCust] = useState({ name: "", phone: "", gstNumber: "" });
+  const [creatingCust, setCreatingCust] = useState(false);
 
   const toast = useToast();
   const navigate = useNavigate();
 
-  /* ---------------- LOAD DATA ---------------- */
   useEffect(() => {
-    api.get("/customers").then((r) => setCustomers(r.data));
-    api.get("/products").then((r) => setProducts(r.data));
-  }, []);
+    Promise.all([api.get("/customers"), api.get("/products")])
+      .then(([custRes, prodRes]) => {
+        setCustomers(custRes.data);
+        setProducts(prodRes.data);
+      })
+      .catch(() => {
+        toast.show("error", "Failed to load customers or products");
+      });
+  }, [toast]);
 
-  /* ---------------- CALCULATIONS ---------------- */
-  const recalcRow = (row) => {
-    const p = products.find((x) => x._id === row.productId);
-    if (!p) return { ...row, price: 0, gst: 0, total: 0 };
+  const recalcRow = useCallback(
+    (row, productList = products) => {
+      const p = productList.find((x) => x._id === row.productId);
+      if (!p) return { ...row, price: 0, gst: 0, total: 0 };
 
-    const amount = p.price * row.qty;
-    const gstAmt = (amount * (p.gstPercent || 0)) / 100;
+      const amount = p.price * row.qty;
+      const gstAmt = (amount * (p.gstPercent || 0)) / 100;
 
-    return {
-      ...row,
-      price: p.price,
-      gst: p.gstPercent || 0,
-      total: amount + gstAmt,
-    };
-  };
+      return {
+        ...row,
+        name: p.name,
+        stock: p.stock,
+        price: p.price,
+        gst: p.gstPercent || 0,
+        total: amount + gstAmt,
+      };
+    },
+    [products]
+  );
 
-  const updateRow = (i, patch) => {
+  const addProductToCart = useCallback(
+    (product) => {
+      if (!product) return;
+      if (product.stock <= 0) {
+        toast.show("error", `${product.name} is out of stock`);
+        return;
+      }
+
+      setItems((prev) => {
+        const idx = prev.findIndex((r) => r.productId === product._id);
+        if (idx !== -1) {
+          const nextQty = prev[idx].qty + 1;
+          if (nextQty > product.stock) {
+            toast.show("error", `Only ${product.stock} in stock for ${product.name}`);
+            return prev;
+          }
+          return prev.map((r, i) =>
+            i === idx ? recalcRow({ ...r, qty: nextQty }) : r
+          );
+        }
+        return [...prev, recalcRow({ productId: product._id, qty: 1 })];
+      });
+    },
+    [recalcRow, toast]
+  );
+
+  const updateQty = (i, deltaOrVal, isAbsolute = false) => {
     setItems((prev) =>
-      prev.map((r, idx) => (idx === i ? recalcRow({ ...r, ...patch }) : r))
+      prev
+        .map((r, idx) => {
+          if (idx !== i) return r;
+          const nextQty = isAbsolute ? Number(deltaOrVal) : r.qty + deltaOrVal;
+          if (nextQty <= 0) return null;
+          const prod = products.find((p) => p._id === r.productId);
+          if (prod && nextQty > prod.stock) {
+            toast.show("error", `Only ${prod.stock} in stock for ${prod.name}`);
+            return r;
+          }
+          return recalcRow({ ...r, qty: nextQty });
+        })
+        .filter(Boolean)
     );
-  };
-
-  const addRow = () => {
-    setItems((prev) => [
-      ...prev,
-      { productId: "", qty: 1, price: 0, gst: 0, total: 0 },
-    ]);
   };
 
   const removeRow = (i) => {
     setItems((prev) => prev.filter((_, idx) => idx !== i));
   };
 
+  const addScannedProduct = useCallback(
+    async (rawCode) => {
+      const code = String(rawCode || "").trim();
+      if (!code) return;
+
+      let product = products.find((p) => p.barcode === code);
+      if (!product) {
+        try {
+          const res = await api.get(`/products/barcode/${encodeURIComponent(code)}`);
+          product = res.data;
+        } catch {
+          toast.show("error", `No product found for barcode "${code}"`);
+          return;
+        }
+      }
+
+      addProductToCart(product);
+      toast.show("success", `Scanned: ${product.name}`);
+    },
+    [products, addProductToCart, toast]
+  );
+
+  const handleBarcodeSubmit = (e) => {
+    e.preventDefault();
+    if (!barcodeInput.trim()) return;
+    addScannedProduct(barcodeInput);
+    setBarcodeInput("");
+    barcodeRef.current?.focus();
+  };
+
+  const handleCreateCustomer = async (e) => {
+    e.preventDefault();
+    if (!newCust.name || !newCust.phone) {
+      toast.show("error", "Name and phone are required");
+      return;
+    }
+    setCreatingCust(true);
+    try {
+      const res = await api.post("/customers", newCust);
+      setCustomers((prev) => [...prev, res.data]);
+      setCustomerId(res.data._id);
+      setNewCust({ name: "", phone: "", gstNumber: "" });
+      setCustModalOpen(false);
+      toast.show("success", "Customer added & selected");
+    } catch (err) {
+      toast.show("error", err.response?.data?.msg || "Failed to add customer");
+    } finally {
+      setCreatingCust(false);
+    }
+  };
+
+  const filteredProducts = useMemo(() => {
+    const q = productQuery.trim().toLowerCase();
+    return q
+      ? products.filter(
+          (p) =>
+            p.name?.toLowerCase().includes(q) ||
+            p.barcode?.toLowerCase().includes(q)
+        )
+      : products;
+  }, [products, productQuery]);
+
   const totals = useMemo(() => {
     const sub = items.reduce((s, r) => s + r.price * r.qty, 0);
-    const gst = items.reduce(
-      (s, r) => s + (r.price * r.qty * r.gst) / 100,
-      0
-    );
+    const gst = items.reduce((s, r) => s + (r.price * r.qty * r.gst) / 100, 0);
     return { sub, gst, grand: sub + gst };
   }, [items]);
 
-  /* ---------------- SAVE ---------------- */
   const saveInvoice = async () => {
-    if (!customerId) {
-      toast.show("error", "Please select a customer");
-      return;
-    }
-    
-    // Check if any item has missing product
-    const validItems = items.filter(r => r.productId && r.qty > 0);
+    const validItems = items.filter((r) => r.productId && r.qty > 0);
     if (validItems.length === 0) {
-      toast.show("error", "Please add at least one valid product");
+      toast.show("error", "Tap or scan at least one product");
       return;
     }
 
     setSaving(true);
     try {
       await api.post("/invoices", {
-        customerId,
+        customerId: customerId || "walk-in",
+        status,
         items: validItems.map((r) => ({
           productId: r.productId,
           quantity: r.qty,
         })),
       });
-      toast.show("success", "Invoice created successfully");
-      setCustomerId("");
-      setItems([{ productId: "", qty: 1, price: 0, gst: 0, total: 0 }]);
+      toast.show("success", "Invoice generated successfully");
+      setCustomerId("walk-in");
+      setItems([]);
       navigate("/invoices");
-    } catch {
-      toast.show("error", "Failed to create invoice");
+    } catch (err) {
+      toast.show("error", err.response?.data?.msg || "Failed to create invoice");
     } finally {
       setSaving(false);
     }
   };
 
+  const customerOptions = useMemo(
+    () => [
+      { value: "walk-in", label: "Walk-in Customer (Default)" },
+      ...customers.map((c) => ({
+        value: c._id,
+        label: c.phone ? `${c.name} (${c.phone})` : c.name,
+      })),
+    ],
+    [customers]
+  );
+
   return (
-    <div className="space-y-6 max-w-5xl">
+    <div className="space-y-6">
       {/* HEADER */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <Link to="/invoices" className="inline-flex items-center text-sm text-gray-400 hover:text-white mb-2 transition-colors">
-             <ArrowLeft size={16} className="mr-1" /> Back to Invoices
+          <Link
+            to="/invoices"
+            className="inline-flex items-center text-xs font-semibold text-zinc-500 hover:text-white mb-1.5 transition-colors"
+          >
+            <ArrowLeft size={14} className="mr-1" /> Back to Invoices
           </Link>
-          <h1 className="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-white to-gray-400">Create Invoice</h1>
-          <p className="text-gray-400 text-sm mt-1">
-            Professional billing & tax calculation
-          </p>
+          <h1 className="text-2xl font-extrabold text-white tracking-tight">POS Terminal</h1>
         </div>
       </div>
 
-      <div className="space-y-6">
-        {/* CUSTOMER SECTION - Full Width or Top Section */}
-        <div className="glass-card p-6">
-          <h3 className="text-lg font-bold text-white mb-4">Customer Details</h3>
-          <div className="max-w-xl">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* LEFT 7 COLS: SCANNER + QUICK TAP PRODUCT CATALOG */}
+        <div className="lg:col-span-7 space-y-5">
+          {/* BARCODE SCANNER BAR */}
+          <div className="pro-card p-4 sm:p-5">
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">
+              Scan Barcode (USB Scanner or Camera)
+            </label>
+            <form onSubmit={handleBarcodeSubmit} className="flex gap-2">
+              <div className="relative flex-1 min-w-0">
+                <Barcode size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-amber-400" />
+                <input
+                  ref={barcodeRef}
+                  type="text"
+                  value={barcodeInput}
+                  onChange={(e) => setBarcodeInput(e.target.value)}
+                  placeholder="Scan barcode or enter SKU..."
+                  className="input w-full !pl-10 font-mono-num text-sm"
+                  autoFocus
+                />
+              </div>
+              <button
+                type="submit"
+                className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-sm font-semibold transition-colors shrink-0"
+              >
+                Add
+              </button>
+              <button
+                type="button"
+                onClick={() => setCameraOpen(true)}
+                className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-400/10 hover:bg-amber-400/20 text-amber-400 border border-amber-400/25 text-sm font-semibold transition-colors shrink-0"
+              >
+                <Camera size={17} />
+                <span className="hidden sm:inline">Camera</span>
+              </button>
+            </form>
+          </div>
+
+          {/* QUICK-TAP PRODUCT CATALOG */}
+          <div className="pro-card p-4 sm:p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+                Tap Product to Add ({filteredProducts.length})
+              </h3>
+              <div className="relative w-full sm:w-56">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
+                <input
+                  type="text"
+                  value={productQuery}
+                  onChange={(e) => setProductQuery(e.target.value)}
+                  placeholder="Filter products..."
+                  className="input w-full !pl-8 !py-1.5 text-xs"
+                />
+              </div>
+            </div>
+
+            {filteredProducts.length > 0 ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[420px] overflow-y-auto pr-1">
+                {filteredProducts.map((p) => {
+                  const inCart = items.find((i) => i.productId === p._id);
+                  const out = p.stock <= 0;
+                  return (
+                    <button
+                      key={p._id}
+                      type="button"
+                      disabled={out}
+                      onClick={() => addProductToCart(p)}
+                      className={`text-left p-3.5 rounded-xl border transition-all relative ${
+                        out
+                          ? "bg-white/[0.01] border-white/5 opacity-45 cursor-not-allowed"
+                          : inCart
+                          ? "bg-amber-400/10 border-amber-400/40 hover:bg-amber-400/15"
+                          : "bg-[#09090b] border-white/[0.08] hover:border-amber-400/40 hover:bg-white/[0.03]"
+                      }`}
+                    >
+                      {inCart && (
+                        <span className="absolute top-2.5 right-2.5 h-5 min-w-[20px] px-1.5 rounded-full bg-amber-400 text-zinc-950 text-[11px] font-extrabold flex items-center justify-center font-mono-num">
+                          {inCart.qty}
+                        </span>
+                      )}
+                      <p className="text-sm font-bold text-white truncate pr-6">{p.name}</p>
+                      <p className="text-xs font-bold text-amber-400 font-mono-num mt-1">
+                        ₹{p.price.toLocaleString()}
+                      </p>
+                      <div className="flex items-center justify-between mt-2 text-[10px] text-zinc-500 font-mono-num">
+                        <span>GST {p.gstPercent || 0}%</span>
+                        <span className={p.stock <= 5 ? "text-red-400 font-semibold" : ""}>
+                          Stock: {p.stock}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="py-10 text-center text-sm text-zinc-500">
+                No matching products found.
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* RIGHT 5 COLS: CUSTOMER + CART + CHECKOUT */}
+        <div className="lg:col-span-5 space-y-5 lg:sticky lg:top-24">
+          {/* CUSTOMER */}
+          <div className="pro-card p-5">
+            <div className="flex items-center justify-between mb-2.5">
+              <h3 className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                Customer
+              </h3>
+              <button
+                type="button"
+                onClick={() => setCustModalOpen(true)}
+                className="inline-flex items-center gap-1 text-xs font-bold text-amber-400 hover:text-amber-300"
+              >
+                <UserPlus size={13} /> Quick Add
+              </button>
+            </div>
             <Dropdown
-              placeholder="Search or select customer..."
+              placeholder="Select customer..."
               value={customerId}
               onChange={setCustomerId}
-              options={customers.map((c) => ({
-                value: c._id,
-                label: c.name,
-              }))}
+              options={customerOptions}
             />
           </div>
-        </div>
 
-        {/* ITEMS SECTION - Full Width */}
-        <div className="glass-card overflow-hidden">
-          {/* ITEMS HEADER */}
-          <div className="flex justify-between items-center px-6 py-5 border-b border-white/5 bg-white/[0.02]">
-            <h3 className="text-lg font-bold text-white">Line Items</h3>
-            <button
-              onClick={addRow}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold
-              bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 transition-all"
-            >
-              <Plus size={16} /> Add Row
-            </button>
-          </div>
-
-          {/* ========== MOBILE VIEW ========== */}
-          <div className="md:hidden p-4 space-y-4">
-            {items.map((r, i) => (
-              <div
-                key={i}
-                className="rounded-xl border border-white/10 bg-black/20 p-4 space-y-3 relative group"
-              >
-                {items.length > 1 && (
-                  <button
-                    onClick={() => removeRow(i)}
-                    className="absolute -top-3 -right-3 p-2 bg-red-500 text-white rounded-full shadow-lg"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                )}
-                
-                <Dropdown
-                  placeholder="Select product"
-                  value={r.productId}
-                  onChange={(val) => updateRow(i, { productId: val })}
-                  options={products.map((p) => ({
-                    value: p._id,
-                    label: p.name,
-                  }))}
-                />
-
-                <div className="flex gap-3">
-                  <input
-                    type="number"
-                    min="1"
-                    value={r.qty}
-                    onChange={(e) =>
-                      updateRow(i, { qty: Number(e.target.value) })
-                    }
-                    className="w-20 bg-white/5 border border-white/10 rounded-xl px-2 py-2 text-white text-center focus:outline-none focus:border-blue-500/50 transition-colors [&::-webkit-inner-spin-button]:appearance-none"
-                  />
-                  <div className="flex-1 text-sm text-gray-300 flex items-center bg-black/40 px-3 rounded-xl border border-white/5">
-                    ₹{r.price} · GST {r.gst}%
-                  </div>
-                </div>
-
-                <div className="flex justify-between items-center bg-blue-500/10 p-3 rounded-xl border border-blue-500/20">
-                  <span className="text-sm font-medium text-blue-300">Total Amount</span>
-                  <span className="font-bold text-white text-lg">
-                    ₹{r.total.toLocaleString()}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* ========== DESKTOP TABLE ========== */}
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-sm table-fixed">
-              <thead className="bg-white/[0.02] border-b border-white/10 text-gray-400 uppercase tracking-wider text-xs">
-                <tr>
-                  <th className="px-6 py-4 w-[40%] text-left font-semibold">Product/Service</th>
-                  <th className="px-6 py-4 w-[12%] text-right font-semibold">Qty</th>
-                  <th className="px-6 py-4 w-[15%] text-right font-semibold">Price (₹)</th>
-                  <th className="px-6 py-4 w-[10%] text-right font-semibold">GST</th>
-                  <th className="px-6 py-4 w-[18%] text-right font-semibold">Total</th>
-                  <th className="px-4 py-4 w-[5%]"></th>
-                </tr>
-              </thead>
-
-              <tbody className="divide-y divide-white/5">
-                {items.map((r, i) => (
-                  <tr key={i} className="hover:bg-white/[0.01] transition-colors group">
-                    <td className="px-6 py-4">
-                      <Dropdown
-                        placeholder="Select product"
-                        value={r.productId}
-                        onChange={(val) =>
-                          updateRow(i, { productId: val })
-                        }
-                        options={products.map((p) => ({
-                          value: p._id,
-                          label: p.name,
-                        }))}
-                      />
-                    </td>
-
-                    <td className="px-6 py-4 text-right">
-                      <input
-                        type="number"
-                        min="1"
-                        value={r.qty}
-                        onChange={(e) =>
-                          updateRow(i, { qty: Number(e.target.value) })
-                        }
-                        className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white text-center focus:outline-none focus:border-blue-500/50 transition-colors [&::-webkit-inner-spin-button]:appearance-none"
-                      />
-                    </td>
-
-                    <td className="px-6 py-4 text-right text-gray-300 font-medium">
-                      {r.price ? `₹${r.price.toLocaleString()}` : '—'}
-                    </td>
-
-                    <td className="px-6 py-4 text-right text-gray-300">
-                      {r.gst}%
-                    </td>
-
-                    <td className="px-6 py-4 text-right font-bold text-white text-base">
-                      {r.total ? `₹${r.total.toLocaleString()}` : '—'}
-                    </td>
-
-                    <td className="px-4 py-4 text-center">
-                      <button
-                        onClick={() => removeRow(i)}
-                        className="p-2 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors opacity-0 group-hover:opacity-100"
-                        disabled={items.length === 1}
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          
-          {items.length === 0 && (
-            <div className="text-center py-10">
-               <p className="text-gray-400">No items added.</p>
-            </div>
-          )}
-        </div>
-
-        {/* BOTTOM SECTION - SUMMARY & ACTIONS */}
-        <div className="flex flex-col md:flex-row justify-end items-start gap-6 mt-6">
-          <div className="w-full md:w-96 glass-card p-6">
-            <h3 className="text-lg font-bold text-white mb-6">Order Summary</h3>
-            
-            <div className="space-y-4 text-sm font-medium">
-              <div className="flex justify-between text-gray-400">
-                <span>Subtotal</span>
-                <span className="text-gray-300">₹{totals.sub.toLocaleString()}</span>
-              </div>
-              <div className="flex justify-between text-gray-400">
-                <span>GST Amount</span>
-                <span className="text-gray-300">₹{totals.gst.toLocaleString()}</span>
-              </div>
-            </div>
-
-            <div className="my-6 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent" />
-
-            <div className="flex justify-between items-center text-white mb-8">
-              <span className="font-bold text-lg text-gray-300">Grand Total</span>
-              <span className="font-extrabold text-3xl text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400">
-                ₹{totals.grand.toLocaleString()}
+          {/* CART & SUMMARY */}
+          <div className="pro-card p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-white/[0.07] pb-3">
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <ShoppingBag size={17} className="text-amber-400" />
+                Current Bill
+              </h3>
+              <span className="text-xs font-semibold text-zinc-400 font-mono-num">
+                {items.reduce((s, r) => s + r.qty, 0)} items
               </span>
+            </div>
+
+            {items.length > 0 ? (
+              <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+                {items.map((r, i) => (
+                  <div
+                    key={r.productId || i}
+                    className="flex items-center justify-between gap-2 p-3 rounded-xl bg-[#09090b] border border-white/[0.07]"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-white truncate">{r.name}</p>
+                      <p className="text-[11px] text-zinc-500 font-mono-num">
+                        ₹{r.price} + {r.gst}% GST
+                      </p>
+                    </div>
+
+                    {/* Qty Stepper */}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => updateQty(i, -1)}
+                        className="h-7 w-7 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-300 flex items-center justify-center"
+                      >
+                        <Minus size={13} />
+                      </button>
+                      <span className="w-7 text-center text-sm font-bold text-white font-mono-num">
+                        {r.qty}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => updateQty(i, 1)}
+                        className="h-7 w-7 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-300 flex items-center justify-center"
+                      >
+                        <Plus size={13} />
+                      </button>
+                    </div>
+
+                    <div className="text-right shrink-0 w-20">
+                      <p className="text-sm font-bold text-white font-mono-num">
+                        ₹{r.total.toLocaleString()}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => removeRow(i)}
+                      className="p-1.5 rounded-lg text-zinc-500 hover:text-red-400 hover:bg-red-500/10"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="py-8 text-center text-sm text-zinc-500 border border-dashed border-white/10 rounded-xl">
+                Scan a barcode or tap any product to start billing
+              </div>
+            )}
+
+            <div className="space-y-2 text-sm pt-2 border-t border-white/[0.07]">
+              <div className="flex justify-between text-zinc-400">
+                <span>Subtotal</span>
+                <span className="font-semibold text-zinc-200 font-mono-num">
+                  ₹{totals.sub.toLocaleString()}
+                </span>
+              </div>
+              <div className="flex justify-between text-zinc-400">
+                <span>GST</span>
+                <span className="font-semibold text-zinc-200 font-mono-num">
+                  ₹{totals.gst.toLocaleString()}
+                </span>
+              </div>
+              <div className="flex justify-between items-center pt-2 border-t border-white/[0.07]">
+                <span className="font-bold text-white">Grand Total</span>
+                <span className="font-extrabold text-2xl text-amber-400 font-mono-num">
+                  ₹{totals.grand.toLocaleString()}
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">
+                Payment Status
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {["Paid", "Pending"].map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => setStatus(s)}
+                    className={`py-2 rounded-xl text-xs font-bold border transition-all ${
+                      status === s
+                        ? "bg-white text-zinc-950 border-white"
+                        : "bg-[#09090b] border-white/10 text-zinc-400 hover:text-white"
+                    }`}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <button
               onClick={saveInvoice}
-              disabled={saving}
-              className={`w-full rounded-xl py-3.5 font-bold text-white shadow-lg transition-all
-                ${saving 
-                  ? "bg-white/10 text-gray-400 cursor-wait border border-white/5" 
-                  : "bg-gradient-to-r from-blue-500 to-purple-600 hover:scale-[1.02] hover:shadow-blue-500/25"}`}
+              disabled={saving || items.length === 0}
+              className={`w-full rounded-xl py-3.5 font-extrabold text-sm transition-all ${
+                saving || items.length === 0
+                  ? "bg-zinc-800 text-zinc-500 cursor-not-allowed"
+                  : "bg-amber-400 hover:bg-amber-300 text-zinc-950"
+              }`}
             >
-              {saving ? "Processing..." : "Generate Invoice"}
+              {saving ? "Generating..." : "Complete & Generate Invoice"}
             </button>
-            <p className="text-xs text-center text-gray-500 mt-4">
-              Generating this invoice will deduct stock and automatically calculate taxes.
-            </p>
           </div>
         </div>
       </div>
+
+      {/* CAMERA BARCODE MODAL */}
+      <BarcodeScannerModal
+        open={cameraOpen}
+        onClose={() => setCameraOpen(false)}
+        onDetected={(code) => addScannedProduct(code)}
+      />
+
+      {/* QUICK ADD CUSTOMER MODAL */}
+      {custModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+          <div className="bg-[#121216] border border-white/10 rounded-2xl w-full max-w-md p-6 shadow-2xl">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-base font-bold text-white">Quick Add Customer</h3>
+              <button
+                onClick={() => setCustModalOpen(false)}
+                className="p-1.5 rounded-lg bg-white/5 text-zinc-400 hover:text-white"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleCreateCustomer} className="space-y-3.5">
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                  Name *
+                </label>
+                <input
+                  value={newCust.name}
+                  onChange={(e) => setNewCust({ ...newCust, name: e.target.value })}
+                  placeholder="Customer name"
+                  className="input w-full"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                  Phone *
+                </label>
+                <input
+                  value={newCust.phone}
+                  onChange={(e) => setNewCust({ ...newCust, phone: e.target.value })}
+                  placeholder="+91 9876543210"
+                  className="input w-full font-mono-num"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                  GST Number (Optional)
+                </label>
+                <input
+                  value={newCust.gstNumber}
+                  onChange={(e) => setNewCust({ ...newCust, gstNumber: e.target.value })}
+                  placeholder="GSTIN"
+                  className="input w-full font-mono-num"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setCustModalOpen(false)}
+                  className="px-4 py-2 rounded-xl text-sm font-semibold text-zinc-400 hover:bg-white/5"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={creatingCust}
+                  className="px-4 py-2 rounded-xl text-sm font-bold bg-amber-400 hover:bg-amber-300 text-zinc-950"
+                >
+                  {creatingCust ? "Saving..." : "Save & Select"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

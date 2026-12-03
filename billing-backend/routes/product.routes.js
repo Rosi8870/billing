@@ -1,13 +1,33 @@
 const express = require("express");
 const router = express.Router();
 const Product = require("../models/Product");
+const auth = require("../middleware/authMiddleware");
+
+router.use(auth);
 
 // ADD PRODUCT
 router.post("/", async (req, res) => {
   try {
-    const product = new Product(req.body);
+    const { name, barcode, price, gstPercent = 0, stock = 0 } = req.body;
+    if (!name || price === undefined || Number(price) < 0 || Number(gstPercent) < 0 || Number(stock) < 0) {
+      return res.status(400).json({ msg: "Valid product name, price, GST, and stock are required" });
+    }
+    const cleanBarcode = barcode && String(barcode).trim() ? String(barcode).trim() : undefined;
+    if (cleanBarcode) {
+      const existing = await Product.findOne({ barcode: cleanBarcode });
+      if (existing) {
+        return res.status(400).json({ msg: `Barcode "${cleanBarcode}" is already assigned to ${existing.name}` });
+      }
+    }
+    const product = new Product({
+      name,
+      ...(cleanBarcode ? { barcode: cleanBarcode } : {}),
+      price: Number(price),
+      gstPercent: Number(gstPercent),
+      stock: Number(stock),
+    });
     await product.save();
-    res.json(product);
+    res.status(201).json(product);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -15,14 +35,52 @@ router.post("/", async (req, res) => {
 
 // GET ALL PRODUCTS
 router.get("/", async (req, res) => {
-  const products = await Product.find();
-  res.json(products);
+  try {
+    const products = await Product.find();
+    res.json(products);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// LOOKUP PRODUCT BY BARCODE
+router.get("/barcode/:code", async (req, res) => {
+  try {
+    const code = String(req.params.code || "").trim();
+    const product = await Product.findOne({ barcode: code });
+    if (!product) return res.status(404).json({ msg: "Product not found for barcode" });
+    res.json(product);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // UPDATE PRODUCT
 router.put("/:id", async (req, res) => {
   try {
-    const updated = await Product.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const { name, barcode, price, gstPercent, stock } = req.body;
+    const cleanBarcode = barcode && String(barcode).trim() ? String(barcode).trim() : undefined;
+
+    if (cleanBarcode) {
+      const existing = await Product.findOne({ barcode: cleanBarcode, _id: { $ne: req.params.id } });
+      if (existing) {
+        return res.status(400).json({ msg: `Barcode "${cleanBarcode}" is already assigned to ${existing.name}` });
+      }
+    }
+
+    const updateDoc = {
+      ...(name !== undefined ? { name } : {}),
+      ...(price !== undefined ? { price: Number(price) } : {}),
+      ...(gstPercent !== undefined ? { gstPercent: Number(gstPercent) } : {}),
+      ...(stock !== undefined ? { stock: Number(stock) } : {}),
+    };
+
+    const updateOp = cleanBarcode
+      ? { $set: { ...updateDoc, barcode: cleanBarcode } }
+      : { $set: updateDoc, $unset: { barcode: "" } };
+
+    const updated = await Product.findByIdAndUpdate(req.params.id, updateOp, { new: true });
+    if (!updated) return res.status(404).json({ msg: "Product not found" });
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -32,7 +90,8 @@ router.put("/:id", async (req, res) => {
 // DELETE PRODUCT
 router.delete("/:id", async (req, res) => {
   try {
-    await Product.findByIdAndDelete(req.params.id);
+    const deleted = await Product.findByIdAndDelete(req.params.id);
+    if (!deleted) return res.status(404).json({ msg: "Product not found" });
     res.json({ message: "Product deleted" });
   } catch (err) {
     res.status(500).json({ error: err.message });

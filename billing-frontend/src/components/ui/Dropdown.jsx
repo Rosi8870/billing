@@ -21,8 +21,8 @@ export default function Dropdown({
     if (!open || !triggerRef.current) return;
     const r = triggerRef.current.getBoundingClientRect();
     setPos({
-      top: r.bottom + window.scrollY + 4,
-      left: r.left + window.scrollX,
+      top: r.bottom + 4,
+      left: r.left,
       width: r.width,
     });
   }, [open]);
@@ -45,14 +45,14 @@ export default function Dropdown({
   const triggerStyle =
     variant === "table"
       ? `
-        h-8 px-2 text-sm rounded-md
-        bg-[#1e232d]
+        h-9 px-2.5 text-sm rounded-lg
+        bg-[#09090b]
         border border-white/10
-        hover:border-white/30
+        hover:border-white/25
       `
       : `
-        h-10 px-3 text-base rounded-lg
-        bg-[#1f2430]
+        h-11 px-3.5 text-sm rounded-xl
+        bg-[#09090b]
         border border-white/10
         hover:border-white/25
       `;
@@ -60,7 +60,7 @@ export default function Dropdown({
   const menuStyle =
     variant === "table"
       ? "text-sm"
-      : "text-base";
+      : "text-sm";
 
   return (
     <>
@@ -71,17 +71,17 @@ export default function Dropdown({
         onClick={() => setOpen(o => !o)}
         className={`
           w-full flex items-center justify-between text-left
-          text-white transition
+          text-zinc-100 transition
           ${triggerStyle}
-          ${open ? "border-blue-500 shadow-[0_0_0_1px_rgba(59,130,246,0.6)]" : ""}
+          ${open ? "border-amber-400 ring-2 ring-amber-400/15" : ""}
         `}
       >
-        <span className={`truncate ${selected ? "" : "text-gray-400"}`}>
+        <span className={`truncate ${selected ? "font-medium" : "text-zinc-500"}`}>
           {selected ? selected.label : placeholder}
         </span>
         <ChevronDown
-          size={14}
-          className={`text-gray-400 transition ${open ? "rotate-180" : ""}`}
+          size={15}
+          className={`text-zinc-400 transition ${open ? "rotate-180 text-white" : ""}`}
         />
       </button>
 
@@ -97,9 +97,9 @@ export default function Dropdown({
             }}
             className={`
               fixed z-[10000]
-              rounded-md border border-white/10
-              bg-[#151922] shadow-2xl
-              max-h-60 overflow-y-auto
+              rounded-xl border border-white/10
+              bg-[#121216] shadow-2xl
+              max-h-60 overflow-y-auto p-1
               ${menuStyle}
             `}
           >
@@ -113,10 +113,10 @@ export default function Dropdown({
                     setOpen(false);
                   }}
                   className={`
-                    w-full px-3 py-2 text-left transition
+                    w-full px-3 py-2 text-left rounded-lg transition
                     ${active
-                      ? "bg-blue-600/20 text-blue-300"
-                      : "text-gray-300 hover:bg-white/5"
+                      ? "bg-amber-400/15 text-amber-300 font-semibold"
+                      : "text-zinc-300 hover:bg-white/[0.06]"
                     }
                   `}
                 >
@@ -126,7 +126,7 @@ export default function Dropdown({
             })}
 
             {options.length === 0 && (
-              <div className="px-3 py-2 text-sm text-gray-500">
+              <div className="px-3 py-2 text-sm text-zinc-500">
                 No options
               </div>
             )}

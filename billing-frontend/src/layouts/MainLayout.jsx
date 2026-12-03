@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import Sidebar from "../components/Sidebar";
 import Topbar from "../components/Topbar";
@@ -6,27 +7,26 @@ const titles = {
   "/dashboard": "Dashboard",
   "/products": "Products",
   "/customers": "Customers",
-  "/invoice/create": "Create Invoice",
+  "/invoice/create": "POS Terminal",
   "/invoices": "Invoices",
-  "/reports": "Reports",
+  "/reports": "Analytics",
   "/settings": "Settings",
 };
 
 export default function MainLayout() {
   const location = useLocation();
   const title = titles[location.pathname] || "Billing";
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[#030712] relative">
-      {/* Background Orbs for Global Glow */}
-      <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] rounded-full bg-blue-900/20 blur-[100px] pointer-events-none mix-blend-screen animate-pulse-glow" />
-      <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] rounded-full bg-purple-900/20 blur-[100px] pointer-events-none mix-blend-screen animate-pulse-glow" style={{ animationDelay: '2s' }} />
-
-      <Sidebar />
-      <main className="flex-1 flex flex-col relative z-10 overflow-hidden">
-        <Topbar title={title} />
-        <div className="flex-1 overflow-y-auto p-4 md:p-8 text-white custom-scroll">
-          <Outlet />
+    <div className="flex h-screen overflow-hidden bg-[#09090b] text-zinc-100">
+      <Sidebar mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} />
+      <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <Topbar title={title} onMenuClick={() => setMobileOpen(true)} />
+        <div className="flex-1 overflow-y-auto p-4 md:p-8">
+          <div className="max-w-7xl mx-auto">
+            <Outlet />
+          </div>
         </div>
       </main>
     </div>
