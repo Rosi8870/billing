@@ -84,20 +84,15 @@ export default function Dashboard() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-white tracking-tight">
-            Executive Overview
-          </h1>
-          <p className="text-zinc-400 text-sm mt-0.5">
-            Track revenue, recent invoices, and stock health at a glance.
-          </p>
-        </div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <p className="text-zinc-400 text-sm">
+          Revenue, recent invoices, and stock health at a glance.
+        </p>
         <Link
           to="/invoice/create"
-          className="inline-flex items-center justify-center gap-2 bg-amber-400 hover:bg-amber-300 px-5 py-2.5 rounded-xl font-bold text-sm text-zinc-950 transition-all"
+          className="inline-flex items-center justify-center gap-2 bg-amber-400 hover:bg-amber-300 px-4 py-2 rounded-xl font-bold text-xs text-zinc-950 transition-all shrink-0"
         >
-          Open POS Terminal <ArrowUpRight size={17} />
+          Open POS Terminal <ArrowUpRight size={15} />
         </Link>
       </div>
 

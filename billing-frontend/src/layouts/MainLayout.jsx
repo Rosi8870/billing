@@ -23,8 +23,8 @@ export default function MainLayout() {
       <Sidebar mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} />
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Topbar title={title} onMenuClick={() => setMobileOpen(true)} />
-        <div className="flex-1 overflow-y-auto p-4 md:p-8">
-          <div className="max-w-7xl mx-auto">
+        <div className="flex-1 overflow-y-auto p-3 md:p-5">
+          <div className="max-w-7xl mx-auto h-full">
             <Outlet />
           </div>
         </div>

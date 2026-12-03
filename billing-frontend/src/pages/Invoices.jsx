@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import api from "../api/axios";
-import { FileDown, Trash2, FileText, AlertCircle, Plus, Search, Eye, X } from "lucide-react";
+import { FileDown, Trash2, FileText, AlertCircle, Plus, Search, Eye, X, Printer, RotateCcw, IndianRupee, MessageCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useToast } from "../components/ui/toastContext";
+import Dropdown from "../components/ui/Dropdown";
 
 export default function Invoices() {
   const [invoices, setInvoices] = useState([]);
@@ -13,6 +14,10 @@ export default function Invoices() {
 
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [invoiceToDelete, setInvoiceToDelete] = useState(null);
+  const [payInvoice, setPayInvoice] = useState(null);
+  const [payAmount, setPayAmount] = useState("");
+  const [payMethod, setPayMethod] = useState("Cash");
+  const [paying, setPaying] = useState(false);
   const toast = useToast();
 
   const loadInvoices = () => {
@@ -59,6 +64,112 @@ export default function Invoices() {
     } catch {
       toast.show("error", "Failed to download invoice PDF");
     }
+  };
+
+  const printInvoice = (inv) => {
+    const win = window.open("", "_blank", "width=420,height=650");
+    if (!win) {
+      toast.show("error", "Please allow popups to print");
+      return;
+    }
+    const hasGst = (inv.gstTotal || 0) > 0;
+    const rows = (inv.items || [])
+      .map(
+        (it) => `
+        <tr>
+          <td style="padding:4px 0;">${it.name}<br/><small style="color:#666;">${it.quantity} x ₹${it.price}${it.gstPercent > 0 ? ` (GST ${it.gstPercent}%)` : ""}</small></td>
+          <td style="text-align:right;padding:4px 0;font-weight:600;">₹${Number(it.total || 0).toFixed(2)}</td>
+        </tr>`
+      )
+      .join("");
+    win.document.write(`
+      <!doctype html>
+      <html>
+        <head>
+          <title>${inv.invoiceNumber}</title>
+          <style>
+            body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; width: 320px; margin: 16px auto; color: #111; font-size: 12px; }
+            h2 { margin: 0 0 4px; font-size: 16px; text-align: center; }
+            .meta { text-align: center; color: #555; font-size: 11px; margin-bottom: 10px; }
+            hr { border: none; border-top: 1px dashed #999; margin: 8px 0; }
+            table { width: 100%; border-collapse: collapse; }
+            .totals td { padding: 2px 0; }
+            .grand { font-size: 15px; font-weight: 800; }
+          </style>
+        </head>
+        <body>
+          <h2>${hasGst ? "TAX INVOICE" : "INVOICE"}</h2>
+          <div class="meta">
+            ${inv.invoiceNumber} · ${new Date(inv.createdAt).toLocaleString()}<br/>
+            Customer: ${inv.customer?.name || "Walk-in Customer"}<br/>
+            Payment: ${inv.paymentMethod || "Cash"} (${inv.status || "Pending"})
+          </div>
+          <hr/>
+          <table>${rows}</table>
+          <hr/>
+          <table class="totals">
+            <tr><td>Subtotal</td><td style="text-align:right;">₹${Number(inv.subTotal || 0).toFixed(2)}</td></tr>
+            ${inv.discountAmount > 0 ? `<tr><td>Discount (${inv.discountPercent || 0}%)</td><td style="text-align:right;">-₹${Number(inv.discountAmount).toFixed(2)}</td></tr>` : ""}
+            ${hasGst ? `<tr><td>GST</td><td style="text-align:right;">₹${Number(inv.gstTotal).toFixed(2)}</td></tr>` : ""}
+            <tr class="grand"><td>Grand Total</td><td style="text-align:right;">₹${Number(inv.grandTotal || 0).toFixed(2)}</td></tr>
+          </table>
+          <script>window.onload = function(){ window.print(); };</script>
+        </body>
+      </html>
+    `);
+    win.document.close();
+  };
+
+  const handleReturn = async (inv) => {
+    try {
+      await api.post(`/invoices/${inv._id}/return`);
+      toast.show("success", `Returned ${inv.invoiceNumber} & restored stock`);
+      loadInvoices();
+      if (viewInvoice?._id === inv._id) setViewInvoice(null);
+    } catch (err) {
+      toast.show("error", err.response?.data?.msg || "Failed to return invoice");
+    }
+  };
+
+  const submitPayment = async (e) => {
+    e.preventDefault();
+    if (!payInvoice || !payAmount || Number(payAmount) <= 0) return;
+    setPaying(true);
+    try {
+      await api.post(`/invoices/${payInvoice._id}/payment`, {
+        amount: Number(payAmount),
+        paymentMethod: payMethod,
+      });
+      toast.show("success", "Payment recorded");
+      setPayInvoice(null);
+      setPayAmount("");
+      loadInvoices();
+    } catch (err) {
+      toast.show("error", err.response?.data?.msg || "Failed to record payment");
+    } finally {
+      setPaying(false);
+    }
+  };
+
+  const shareWhatsApp = (inv) => {
+    const lines = [
+      `Invoice: ${inv.invoiceNumber}`,
+      `Date: ${new Date(inv.createdAt).toLocaleDateString()}`,
+      `Customer: ${inv.customer?.name || "Walk-in"}`,
+      "",
+      ...(inv.items || []).map(
+        (it) => `- ${it.name} x${it.quantity} = ₹${Number(it.total || 0).toFixed(2)}`
+      ),
+      "",
+      ...(inv.gstTotal > 0 ? [`GST: ₹${Number(inv.gstTotal).toFixed(2)}`] : []),
+      `*Grand Total: ₹${Number(inv.grandTotal || 0).toFixed(2)}*`,
+      `Status: ${inv.status}`,
+    ];
+    const phone = String(inv.customer?.phone || "").replace(/\D/g, "");
+    const url = phone
+      ? `https://wa.me/${phone}?text=${encodeURIComponent(lines.join("\n"))}`
+      : `https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`;
+    window.open(url, "_blank");
   };
 
   const updateStatus = async (id, status) => {
@@ -112,18 +223,15 @@ export default function Invoices() {
   return (
     <div className="space-y-6 relative">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-white tracking-tight">Invoices</h1>
-          <p className="text-zinc-400 text-sm mt-0.5">
-            View, download PDFs &amp; manage payment status
-          </p>
-        </div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <p className="text-zinc-400 text-sm">
+          View, print, record payments &amp; manage returns
+        </p>
         <Link
           to="/invoice/create"
-          className="inline-flex items-center gap-2 px-5 py-2.5 bg-amber-400 hover:bg-amber-300 text-zinc-950 rounded-xl transition-all text-sm font-bold"
+          className="inline-flex items-center gap-1.5 px-4 py-2 bg-amber-400 hover:bg-amber-300 text-zinc-950 rounded-xl transition-all text-xs font-bold w-fit"
         >
-          <Plus size={17} />
+          <Plus size={15} />
           New Bill
         </Link>
       </div>
@@ -140,8 +248,8 @@ export default function Invoices() {
             className="input w-full !pl-10"
           />
         </div>
-        <div className="flex gap-1.5 p-1 bg-[#121216] rounded-xl border border-white/10 w-fit">
-          {["All", "Paid", "Pending", "Overdue"].map((st) => (
+        <div className="flex gap-1.5 p-1 bg-[#121216] rounded-xl border border-white/10 w-fit overflow-x-auto">
+          {["All", "Paid", "Pending", "Overdue", "Returned"].map((st) => (
             <button
               key={st}
               onClick={() => setStatusFilter(st)}
@@ -179,6 +287,7 @@ export default function Invoices() {
                 <option value="Paid" className="bg-[#121216] text-white">Paid</option>
                 <option value="Pending" className="bg-[#121216] text-white">Pending</option>
                 <option value="Overdue" className="bg-[#121216] text-white">Overdue</option>
+                <option value="Returned" className="bg-[#121216] text-white">Returned</option>
               </select>
             </div>
 
@@ -202,6 +311,13 @@ export default function Invoices() {
                   title="View"
                 >
                   <Eye size={16} />
+                </button>
+                <button
+                  onClick={() => printInvoice(inv)}
+                  className="p-2 rounded-lg bg-white/5 text-zinc-200 hover:bg-white/10 transition-colors"
+                  title="Print"
+                >
+                  <Printer size={16} />
                 </button>
                 <button
                   onClick={() => downloadPDF(inv._id)}
@@ -297,6 +413,35 @@ export default function Invoices() {
                         >
                           <Eye size={15} />
                         </button>
+                        <button
+                          onClick={() => printInvoice(inv)}
+                          className="p-2 rounded-lg bg-white/5 text-zinc-300 hover:bg-white/10 hover:text-white transition-colors"
+                          title="Print Receipt"
+                        >
+                          <Printer size={15} />
+                        </button>
+                        {(inv.status === "Pending" || inv.status === "Overdue") && (
+                          <button
+                            onClick={() => {
+                              const due = inv.balanceDue ?? Math.max(0, (inv.grandTotal || 0) - (inv.amountPaid || 0));
+                              setPayInvoice(inv);
+                              setPayAmount(String(due || inv.grandTotal || ""));
+                            }}
+                            className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 transition-colors"
+                            title="Record Payment"
+                          >
+                            <IndianRupee size={15} />
+                          </button>
+                        )}
+                        {inv.status !== "Returned" && (
+                          <button
+                            onClick={() => handleReturn(inv)}
+                            className="p-2 rounded-lg bg-white/5 text-zinc-300 hover:bg-amber-400/15 hover:text-amber-400 transition-colors"
+                            title="Return & Restock"
+                          >
+                            <RotateCcw size={15} />
+                          </button>
+                        )}
                         <button
                           onClick={() => downloadPDF(inv._id)}
                           className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 bg-amber-400/10 hover:bg-amber-400/20 transition-colors text-amber-400 text-xs font-bold border border-amber-400/20"
@@ -417,7 +562,7 @@ export default function Invoices() {
                     <th className="py-2">Item</th>
                     <th className="py-2 text-right">Qty</th>
                     <th className="py-2 text-right">Price</th>
-                    <th className="py-2 text-right">GST</th>
+                    {(viewInvoice.gstTotal || 0) > 0 && <th className="py-2 text-right">GST</th>}
                     <th className="py-2 text-right">Total</th>
                   </tr>
                 </thead>
@@ -431,9 +576,11 @@ export default function Invoices() {
                       <td className="py-2.5 text-right text-zinc-300 font-mono-num">
                         ₹{item.price?.toLocaleString()}
                       </td>
-                      <td className="py-2.5 text-right text-zinc-500 font-mono-num">
-                        {item.gstPercent}%
-                      </td>
+                      {(viewInvoice.gstTotal || 0) > 0 && (
+                        <td className="py-2.5 text-right text-zinc-500 font-mono-num">
+                          {item.gstPercent}%
+                        </td>
+                      )}
                       <td className="py-2.5 text-right text-white font-bold font-mono-num">
                         ₹{item.total?.toLocaleString()}
                       </td>
@@ -448,9 +595,21 @@ export default function Invoices() {
                 <span>Subtotal</span>
                 <span className="font-mono-num">₹{viewInvoice.subTotal?.toLocaleString()}</span>
               </div>
+              {viewInvoice.discountAmount > 0 && (
+                <div className="flex justify-between text-emerald-400">
+                  <span>Discount ({viewInvoice.discountPercent || 0}%)</span>
+                  <span className="font-mono-num">-₹{viewInvoice.discountAmount?.toLocaleString()}</span>
+                </div>
+              )}
+              {(viewInvoice.gstTotal || 0) > 0 && (
+                <div className="flex justify-between text-zinc-400">
+                  <span>GST</span>
+                  <span className="font-mono-num">₹{Number(viewInvoice.gstTotal).toFixed(2)}</span>
+                </div>
+              )}
               <div className="flex justify-between text-zinc-400">
-                <span>GST Total</span>
-                <span className="font-mono-num">₹{viewInvoice.gstTotal?.toLocaleString()}</span>
+                <span>Payment Mode</span>
+                <span className="text-zinc-200 font-semibold">{viewInvoice.paymentMethod || "Cash"}</span>
               </div>
               <div className="flex justify-between text-white font-extrabold text-lg pt-2 border-t border-white/10">
                 <span>Grand Total</span>
@@ -460,7 +619,19 @@ export default function Invoices() {
               </div>
             </div>
 
-            <div className="flex justify-end gap-3 mt-6">
+            <div className="flex flex-wrap justify-end gap-2.5 mt-6">
+              <button
+                onClick={() => shareWhatsApp(viewInvoice)}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/25 transition-colors"
+              >
+                <MessageCircle size={16} /> WhatsApp
+              </button>
+              <button
+                onClick={() => printInvoice(viewInvoice)}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-white/10 hover:bg-white/15 text-white transition-colors"
+              >
+                <Printer size={16} /> Print
+              </button>
               <button
                 onClick={() => downloadPDF(viewInvoice._id)}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-amber-400 hover:bg-amber-300 text-zinc-950 transition-colors"
@@ -468,6 +639,67 @@ export default function Invoices() {
                 <FileDown size={16} /> Download PDF
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Record Payment Modal */}
+      {payInvoice && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+          <div className="bg-[#121216] border border-white/10 rounded-2xl w-full max-w-sm p-6 shadow-2xl">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-base font-bold text-white">Record Payment</h3>
+                <p className="text-xs text-zinc-400 font-mono-num">{payInvoice.invoiceNumber}</p>
+              </div>
+              <button
+                onClick={() => setPayInvoice(null)}
+                className="p-1.5 rounded-lg bg-white/5 text-zinc-400 hover:text-white"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={submitPayment} className="space-y-4">
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+                  Amount Received (₹)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={payAmount}
+                  onChange={(e) => setPayAmount(e.target.value)}
+                  className="input w-full font-mono-num"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+                  Method
+                </label>
+                <Dropdown
+                  value={payMethod}
+                  onChange={setPayMethod}
+                  options={["Cash", "UPI", "Card"].map((m) => ({ value: m, label: m }))}
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPayInvoice(null)}
+                  className="px-4 py-2 rounded-xl text-sm font-semibold text-zinc-400 hover:bg-white/5"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={paying}
+                  className="px-4 py-2 rounded-xl text-sm font-bold bg-emerald-500 hover:bg-emerald-400 text-zinc-950"
+                >
+                  {paying ? "Saving..." : "Save Payment"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

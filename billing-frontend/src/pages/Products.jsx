@@ -11,9 +11,11 @@ import {
   Barcode,
   Wand2,
   Camera,
+  Printer,
 } from "lucide-react";
 import { useToast } from "../components/ui/toastContext";
 import BarcodeScannerModal from "../components/BarcodeScannerModal";
+import Dropdown from "../components/ui/Dropdown";
 
 export default function Products() {
   const [products, setProducts] = useState([]);
@@ -21,9 +23,14 @@ export default function Products() {
   const [form, setForm] = useState({
     name: "",
     barcode: "",
+    hsnCode: "",
+    category: "General",
+    unit: "pcs",
+    costPrice: "",
     price: "",
     gstPercent: "",
     stock: "",
+    lowStockThreshold: "10",
   });
   const [loading, setLoading] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -64,9 +71,14 @@ export default function Products() {
       const payload = {
         name: form.name,
         barcode: form.barcode.trim(),
+        hsnCode: form.hsnCode.trim(),
+        category: form.category.trim() || "General",
+        unit: form.unit || "pcs",
+        costPrice: Number(form.costPrice || 0),
         price: Number(form.price),
         gstPercent: Number(form.gstPercent || 0),
         stock: Number(form.stock || 0),
+        lowStockThreshold: Number(form.lowStockThreshold || 10),
       };
 
       if (editingId) {
@@ -78,7 +90,18 @@ export default function Products() {
         toast.show("success", "Product added");
       }
 
-      setForm({ name: "", barcode: "", price: "", gstPercent: "", stock: "" });
+      setForm({
+        name: "",
+        barcode: "",
+        hsnCode: "",
+        category: "General",
+        unit: "pcs",
+        costPrice: "",
+        price: "",
+        gstPercent: "",
+        stock: "",
+        lowStockThreshold: "10",
+      });
       loadProducts();
     } catch (err) {
       toast.show("error", err.response?.data?.msg || "Failed to save product");
@@ -92,11 +115,63 @@ export default function Products() {
     setForm({
       name: p.name,
       barcode: p.barcode || "",
+      hsnCode: p.hsnCode || "",
+      category: p.category || "General",
+      unit: p.unit || "pcs",
+      costPrice: p.costPrice ?? "",
       price: p.price,
       gstPercent: p.gstPercent,
       stock: p.stock,
+      lowStockThreshold: p.lowStockThreshold ?? 10,
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const printBarcodeLabels = () => {
+    const withCodes = products.filter((p) => p.barcode);
+    if (withCodes.length === 0) {
+      toast.show("info", "No products have barcodes yet. Add or auto-generate barcodes first.");
+      return;
+    }
+    const win = window.open("", "_blank", "width=800,height=600");
+    if (!win) {
+      toast.show("error", "Allow popups to print barcode labels");
+      return;
+    }
+    const labelsHtml = withCodes
+      .map(
+        (p) => `
+      <div class="label">
+        <div class="name">${p.name}</div>
+        <div class="code">*${p.barcode}*</div>
+        <div class="digits">${p.barcode}</div>
+        <div class="price">MRP: ₹${p.price}</div>
+      </div>`
+      )
+      .join("");
+    win.document.write(`
+      <!doctype html>
+      <html>
+        <head>
+          <title>Barcode Labels</title>
+          <style>
+            body { font-family: sans-serif; padding: 16px; }
+            .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+            .label { border: 1px dashed #999; padding: 10px; text-align: center; border-radius: 6px; page-break-inside: avoid; }
+            .name { font-weight: 700; font-size: 13px; margin-bottom: 4px; }
+            .code { font-family: "Libre Barcode 39", ui-monospace, monospace; font-size: 28px; letter-spacing: 2px; }
+            .digits { font-family: monospace; font-size: 11px; color: #444; }
+            .price { font-weight: 700; font-size: 12px; margin-top: 4px; }
+          </style>
+          <link href="https://fonts.googleapis.com/css2?family=Libre+Barcode+39&display=swap" rel="stylesheet">
+        </head>
+        <body>
+          <div class="grid">${labelsHtml}</div>
+          <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 400); };</script>
+        </body>
+      </html>
+    `);
+    win.document.close();
   };
 
   const generateBarcode = () => {
@@ -158,17 +233,22 @@ export default function Products() {
   return (
     <div className="space-y-6 relative">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-white tracking-tight">Products</h1>
-          <p className="text-zinc-400 text-sm mt-0.5">Manage inventory, barcodes &amp; GST rates</p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <p className="text-zinc-400 text-sm">Manage inventory, barcodes, cost price &amp; GST rates</p>
+        <div className="flex gap-2">
+          <button
+            onClick={printBarcodeLabels}
+            className="inline-flex items-center gap-2 px-3.5 py-2 bg-[#121216] border border-white/10 hover:border-amber-400/40 text-amber-400 rounded-xl transition-all text-xs font-bold"
+          >
+            <Printer size={15} /> Print Labels
+          </button>
+          <button
+            onClick={exportCSV}
+            className="inline-flex items-center gap-2 px-3.5 py-2 bg-[#121216] border border-white/10 hover:border-white/20 text-zinc-200 rounded-xl transition-all text-xs font-bold"
+          >
+            <Download size={15} /> Export CSV
+          </button>
         </div>
-        <button
-          onClick={exportCSV}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#121216] border border-white/10 hover:border-white/20 text-zinc-200 rounded-xl transition-all text-sm font-semibold"
-        >
-          <Download size={16} /> Export CSV
-        </button>
       </div>
 
       {/* Add/Edit Product Card */}
@@ -181,8 +261,8 @@ export default function Products() {
           )}
           {editingId ? "Edit Product" : "Add New Product"}
         </h3>
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-          <div>
+        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4">
+          <div className="lg:col-span-2">
             <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
               Product Name
             </label>
@@ -193,7 +273,7 @@ export default function Products() {
               className="input w-full"
             />
           </div>
-          <div>
+          <div className="lg:col-span-2">
             <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
               Barcode / SKU
             </label>
@@ -227,7 +307,43 @@ export default function Products() {
           </div>
           <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
-              Price (₹)
+              Category
+            </label>
+            <input
+              placeholder="General"
+              value={form.category}
+              onChange={(e) => setForm({ ...form, category: e.target.value })}
+              className="input w-full"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+              Unit
+            </label>
+            <Dropdown
+              value={form.unit}
+              onChange={(val) => setForm({ ...form, unit: val })}
+              options={["pcs", "kg", "g", "L", "ml", "box", "pack"].map((u) => ({
+                value: u,
+                label: u,
+              }))}
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+              Cost Price (₹)
+            </label>
+            <input
+              placeholder="0.00"
+              type="number"
+              value={form.costPrice}
+              onChange={(e) => setForm({ ...form, costPrice: e.target.value })}
+              className="input w-full font-mono-num"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+              Sell Price (₹)
             </label>
             <input
               placeholder="0.00"
@@ -242,10 +358,21 @@ export default function Products() {
               GST %
             </label>
             <input
-              placeholder="18"
+              placeholder="0"
               type="number"
               value={form.gstPercent}
               onChange={(e) => setForm({ ...form, gstPercent: e.target.value })}
+              className="input w-full font-mono-num"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+              HSN / SAC
+            </label>
+            <input
+              placeholder="Optional"
+              value={form.hsnCode}
+              onChange={(e) => setForm({ ...form, hsnCode: e.target.value })}
               className="input w-full font-mono-num"
             />
           </div>
@@ -258,6 +385,18 @@ export default function Products() {
               type="number"
               value={form.stock}
               onChange={(e) => setForm({ ...form, stock: e.target.value })}
+              className="input w-full font-mono-num"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+              Low Stock Alert
+            </label>
+            <input
+              placeholder="10"
+              type="number"
+              value={form.lowStockThreshold}
+              onChange={(e) => setForm({ ...form, lowStockThreshold: e.target.value })}
               className="input w-full font-mono-num"
             />
           </div>
@@ -275,10 +414,21 @@ export default function Products() {
             {loading ? "Saving..." : editingId ? "Update Product" : "Save Product"}
           </button>
           {editingId && (
-            <button
+              <button
               onClick={() => {
                 setEditingId(null);
-                setForm({ name: "", barcode: "", price: "", gstPercent: "", stock: "" });
+                setForm({
+                  name: "",
+                  barcode: "",
+                  hsnCode: "",
+                  category: "General",
+                  unit: "pcs",
+                  costPrice: "",
+                  price: "",
+                  gstPercent: "",
+                  stock: "",
+                  lowStockThreshold: "10",
+                });
               }}
               className="inline-flex items-center rounded-xl px-5 py-2.5 font-semibold text-sm text-zinc-400 hover:bg-white/5 transition-all"
             >
@@ -338,12 +488,12 @@ export default function Products() {
                     <td className="px-6 py-4">
                       <span
                         className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold border font-mono-num ${
-                          p.stock > 10
+                          p.stock > (p.lowStockThreshold ?? 10)
                             ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
                             : "bg-red-500/10 text-red-400 border-red-500/20"
                         }`}
                       >
-                        {p.stock}
+                        {p.stock} {p.unit || "pcs"}
                       </span>
                     </td>
                     <td className="px-6 py-4 text-right">

@@ -8,7 +8,18 @@ router.use(auth);
 // ADD PRODUCT
 router.post("/", async (req, res) => {
   try {
-    const { name, barcode, price, gstPercent = 0, stock = 0 } = req.body;
+    const {
+      name,
+      barcode,
+      hsnCode = "",
+      category = "General",
+      unit = "pcs",
+      costPrice = 0,
+      price,
+      gstPercent = 0,
+      stock = 0,
+      lowStockThreshold = 10,
+    } = req.body;
     if (!name || price === undefined || Number(price) < 0 || Number(gstPercent) < 0 || Number(stock) < 0) {
       return res.status(400).json({ msg: "Valid product name, price, GST, and stock are required" });
     }
@@ -22,9 +33,14 @@ router.post("/", async (req, res) => {
     const product = new Product({
       name,
       ...(cleanBarcode ? { barcode: cleanBarcode } : {}),
+      hsnCode: String(hsnCode || "").trim(),
+      category: String(category || "General").trim() || "General",
+      unit: String(unit || "pcs").trim() || "pcs",
+      costPrice: Math.max(0, Number(costPrice) || 0),
       price: Number(price),
       gstPercent: Number(gstPercent),
       stock: Number(stock),
+      lowStockThreshold: Math.max(0, Number(lowStockThreshold) || 10),
     });
     await product.save();
     res.status(201).json(product);
@@ -58,7 +74,7 @@ router.get("/barcode/:code", async (req, res) => {
 // UPDATE PRODUCT
 router.put("/:id", async (req, res) => {
   try {
-    const { name, barcode, price, gstPercent, stock } = req.body;
+    const { name, barcode, hsnCode, category, unit, costPrice, price, gstPercent, stock, lowStockThreshold } = req.body;
     const cleanBarcode = barcode && String(barcode).trim() ? String(barcode).trim() : undefined;
 
     if (cleanBarcode) {
@@ -70,9 +86,14 @@ router.put("/:id", async (req, res) => {
 
     const updateDoc = {
       ...(name !== undefined ? { name } : {}),
+      ...(hsnCode !== undefined ? { hsnCode: String(hsnCode || "").trim() } : {}),
+      ...(category !== undefined ? { category: String(category).trim() || "General" } : {}),
+      ...(unit !== undefined ? { unit: String(unit).trim() || "pcs" } : {}),
+      ...(costPrice !== undefined ? { costPrice: Math.max(0, Number(costPrice) || 0) } : {}),
       ...(price !== undefined ? { price: Number(price) } : {}),
       ...(gstPercent !== undefined ? { gstPercent: Number(gstPercent) } : {}),
       ...(stock !== undefined ? { stock: Number(stock) } : {}),
+      ...(lowStockThreshold !== undefined ? { lowStockThreshold: Math.max(0, Number(lowStockThreshold) || 10) } : {}),
     };
 
     const updateOp = cleanBarcode

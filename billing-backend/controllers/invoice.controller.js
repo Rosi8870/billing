@@ -1,14 +1,16 @@
 const Invoice = require("../models/Invoice");
 const Product = require("../models/Product");
 const Customer = require("../models/Customer");
+const Settings = require("../models/Settings");
 const generateInvoicePDF = require("../utils/generateInvoicePDF");
 
 // CREATE INVOICE
 exports.createInvoice = async (req, res) => {
   const decremented = [];
   try {
-    const { customerId, items, status } = req.body;
+    const { customerId, items, status, discountPercent = 0, paymentMethod = "Cash", amountPaid, notes = "" } = req.body;
     const validStatus = ["Paid", "Pending", "Overdue"].includes(status) ? status : "Pending";
+    const validPayment = ["Cash", "UPI", "Card", "Credit"].includes(paymentMethod) ? paymentMethod : "Cash";
 
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ msg: "At least one item is required" });
@@ -91,6 +93,8 @@ exports.createInvoice = async (req, res) => {
       return {
         productId: product._id,
         name: product.name,
+        hsnCode: product.hsnCode || "",
+        costPrice: product.costPrice || 0,
         price: product.price,
         quantity: qty,
         gstPercent: product.gstPercent || 0,
@@ -98,14 +102,29 @@ exports.createInvoice = async (req, res) => {
       };
     });
 
+    const discPct = Math.min(100, Math.max(0, Number(discountPercent) || 0));
+    const discountAmount = (subTotal * discPct) / 100;
+    const grandTotal = Math.max(0, subTotal - discountAmount + gstTotal);
+    const paid = validStatus === "Paid" ? grandTotal : Math.min(grandTotal, Math.max(0, Number(amountPaid) || 0));
+    const balanceDue = Math.max(0, grandTotal - paid);
+
+    const settings = await Settings.findOne();
+    const prefix = settings?.invoicePrefix ? String(settings.invoicePrefix).trim() : "INV-";
+
     const invoice = new Invoice({
-      invoiceNumber: "INV-" + Date.now(),
+      invoiceNumber: `${prefix}${Date.now()}`,
       customer: customerData,
       items: finalItems,
       subTotal,
+      discountPercent: discPct,
+      discountAmount,
       gstTotal,
-      grandTotal: subTotal + gstTotal,
-      status: validStatus,
+      grandTotal,
+      notes: String(notes || "").trim(),
+      paymentMethod: validPayment,
+      amountPaid: paid,
+      balanceDue,
+      status: balanceDue === 0 && validStatus === "Pending" ? "Paid" : validStatus,
     });
 
     await invoice.save();
@@ -162,7 +181,7 @@ exports.downloadInvoicePDF = async (req, res) => {
 exports.updateStatus = async (req, res) => {
   try {
     const { status } = req.body;
-    if (!["Paid", "Pending", "Overdue"].includes(status)) {
+    if (!["Paid", "Pending", "Overdue", "Returned"].includes(status)) {
       return res.status(400).json({ msg: "Invalid status value" });
     }
     const updated = await Invoice.findByIdAndUpdate(
@@ -174,6 +193,69 @@ exports.updateStatus = async (req, res) => {
       return res.status(404).json({ msg: "Invoice not found" });
     }
     res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// RETURN INVOICE (RESTORE STOCK)
+exports.returnInvoice = async (req, res) => {
+  try {
+    const invoice = await Invoice.findById(req.params.id);
+    if (!invoice) {
+      return res.status(404).json({ msg: "Invoice not found" });
+    }
+    if (invoice.status === "Returned") {
+      return res.status(400).json({ msg: "Invoice is already marked as Returned" });
+    }
+
+    for (const item of invoice.items || []) {
+      if (item.productId && item.quantity > 0) {
+        await Product.findByIdAndUpdate(item.productId, {
+          $inc: { stock: item.quantity },
+        });
+      }
+    }
+
+    invoice.status = "Returned";
+    await invoice.save();
+    res.json(invoice);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// RECORD PARTIAL / FULL PAYMENT
+exports.recordPayment = async (req, res) => {
+  try {
+    const amount = Number(req.body.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ msg: "Valid positive payment amount is required" });
+    }
+    const invoice = await Invoice.findById(req.params.id);
+    if (!invoice) {
+      return res.status(404).json({ msg: "Invoice not found" });
+    }
+    if (invoice.status === "Returned") {
+      return res.status(400).json({ msg: "Cannot record payment on a returned invoice" });
+    }
+
+    const currentPaid = invoice.amountPaid || 0;
+    const nextPaid = Math.min(invoice.grandTotal, currentPaid + amount);
+    const nextBalance = Math.max(0, invoice.grandTotal - nextPaid);
+
+    invoice.amountPaid = nextPaid;
+    invoice.balanceDue = nextBalance;
+    if (req.body.paymentMethod && ["Cash", "UPI", "Card", "Credit"].includes(req.body.paymentMethod)) {
+      invoice.paymentMethod = req.body.paymentMethod;
+    }
+    if (nextBalance <= 0.01) {
+      invoice.balanceDue = 0;
+      invoice.status = "Paid";
+    }
+
+    await invoice.save();
+    res.json(invoice);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

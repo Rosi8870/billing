@@ -32,6 +32,74 @@ exports.dailySales = async (req, res) => {
   }
 };
 
+// PROFIT & MARGIN SUMMARY
+exports.profitSummary = async (req, res) => {
+  try {
+    const match = buildDateMatch(req.query.days);
+    const invoices = await Invoice.find({ ...(match || {}), status: { $ne: "Returned" } });
+
+    let revenue = 0;
+    let cost = 0;
+    for (const inv of invoices) {
+      revenue += inv.grandTotal || 0;
+      for (const item of inv.items || []) {
+        cost += (item.costPrice || 0) * (item.quantity || 0);
+      }
+    }
+    const profit = revenue - cost;
+    const marginPercent = revenue > 0 ? Math.round((profit / revenue) * 1000) / 10 : 0;
+
+    res.json({ revenue, cost, profit, marginPercent });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// PAYMENT METHOD SUMMARY (DAILY CLOSING / REGISTER)
+exports.paymentSummary = async (req, res) => {
+  try {
+    const match = buildDateMatch(req.query.days);
+    const pipeline = [
+      { $match: { ...(match || {}), status: { $ne: "Returned" } } },
+      {
+        $group: {
+          _id: { $ifNull: ["$paymentMethod", "Cash"] },
+          total: { $sum: "$grandTotal" },
+          count: { $sum: 1 },
+        },
+      },
+      { $sort: { total: -1 } },
+    ];
+    const data = await Invoice.aggregate(pipeline);
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// PROFIT & MARGIN SUMMARY
+exports.profitSummary = async (req, res) => {
+  try {
+    const match = buildDateMatch(req.query.days);
+    const invoices = await Invoice.find({ ...(match || {}), status: { $ne: "Returned" } });
+
+    let revenue = 0;
+    let cost = 0;
+    for (const inv of invoices) {
+      revenue += inv.grandTotal || 0;
+      for (const item of inv.items || []) {
+        cost += (item.costPrice || 0) * (item.quantity || 0);
+      }
+    }
+    const profit = revenue - cost;
+    const marginPercent = revenue > 0 ? Math.round((profit / revenue) * 1000) / 10 : 0;
+
+    res.json({ revenue, cost, profit, marginPercent });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
 // MONTHLY SALES
 exports.monthlySales = async (req, res) => {
   try {
@@ -50,6 +118,74 @@ exports.monthlySales = async (req, res) => {
     ];
     const data = await Invoice.aggregate(pipeline);
     res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// PROFIT & MARGIN SUMMARY
+exports.profitSummary = async (req, res) => {
+  try {
+    const match = buildDateMatch(req.query.days);
+    const invoices = await Invoice.find({ ...(match || {}), status: { $ne: "Returned" } });
+
+    let revenue = 0;
+    let cost = 0;
+    for (const inv of invoices) {
+      revenue += inv.grandTotal || 0;
+      for (const item of inv.items || []) {
+        cost += (item.costPrice || 0) * (item.quantity || 0);
+      }
+    }
+    const profit = revenue - cost;
+    const marginPercent = revenue > 0 ? Math.round((profit / revenue) * 1000) / 10 : 0;
+
+    res.json({ revenue, cost, profit, marginPercent });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// PAYMENT METHOD SUMMARY (DAILY CLOSING / REGISTER)
+exports.paymentSummary = async (req, res) => {
+  try {
+    const match = buildDateMatch(req.query.days);
+    const pipeline = [
+      { $match: { ...(match || {}), status: { $ne: "Returned" } } },
+      {
+        $group: {
+          _id: { $ifNull: ["$paymentMethod", "Cash"] },
+          total: { $sum: "$grandTotal" },
+          count: { $sum: 1 },
+        },
+      },
+      { $sort: { total: -1 } },
+    ];
+    const data = await Invoice.aggregate(pipeline);
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// PROFIT & MARGIN SUMMARY
+exports.profitSummary = async (req, res) => {
+  try {
+    const match = buildDateMatch(req.query.days);
+    const invoices = await Invoice.find({ ...(match || {}), status: { $ne: "Returned" } });
+
+    let revenue = 0;
+    let cost = 0;
+    for (const inv of invoices) {
+      revenue += inv.grandTotal || 0;
+      for (const item of inv.items || []) {
+        cost += (item.costPrice || 0) * (item.quantity || 0);
+      }
+    }
+    const profit = revenue - cost;
+    const marginPercent = revenue > 0 ? Math.round((profit / revenue) * 1000) / 10 : 0;
+
+    res.json({ revenue, cost, profit, marginPercent });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -74,6 +210,74 @@ exports.topProducts = async (req, res) => {
     ];
     const data = await Invoice.aggregate(pipeline);
     res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// PROFIT & MARGIN SUMMARY
+exports.profitSummary = async (req, res) => {
+  try {
+    const match = buildDateMatch(req.query.days);
+    const invoices = await Invoice.find({ ...(match || {}), status: { $ne: "Returned" } });
+
+    let revenue = 0;
+    let cost = 0;
+    for (const inv of invoices) {
+      revenue += inv.grandTotal || 0;
+      for (const item of inv.items || []) {
+        cost += (item.costPrice || 0) * (item.quantity || 0);
+      }
+    }
+    const profit = revenue - cost;
+    const marginPercent = revenue > 0 ? Math.round((profit / revenue) * 1000) / 10 : 0;
+
+    res.json({ revenue, cost, profit, marginPercent });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// PAYMENT METHOD SUMMARY (DAILY CLOSING / REGISTER)
+exports.paymentSummary = async (req, res) => {
+  try {
+    const match = buildDateMatch(req.query.days);
+    const pipeline = [
+      { $match: { ...(match || {}), status: { $ne: "Returned" } } },
+      {
+        $group: {
+          _id: { $ifNull: ["$paymentMethod", "Cash"] },
+          total: { $sum: "$grandTotal" },
+          count: { $sum: 1 },
+        },
+      },
+      { $sort: { total: -1 } },
+    ];
+    const data = await Invoice.aggregate(pipeline);
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// PROFIT & MARGIN SUMMARY
+exports.profitSummary = async (req, res) => {
+  try {
+    const match = buildDateMatch(req.query.days);
+    const invoices = await Invoice.find({ ...(match || {}), status: { $ne: "Returned" } });
+
+    let revenue = 0;
+    let cost = 0;
+    for (const inv of invoices) {
+      revenue += inv.grandTotal || 0;
+      for (const item of inv.items || []) {
+        cost += (item.costPrice || 0) * (item.quantity || 0);
+      }
+    }
+    const profit = revenue - cost;
+    const marginPercent = revenue > 0 ? Math.round((profit / revenue) * 1000) / 10 : 0;
+
+    res.json({ revenue, cost, profit, marginPercent });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

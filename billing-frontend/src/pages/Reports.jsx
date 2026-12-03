@@ -23,6 +23,8 @@ export default function Reports() {
   const [daily, setDaily] = useState([]);
   const [monthly, setMonthly] = useState([]);
   const [topProducts, setTopProducts] = useState([]);
+  const [paymentSummary, setPaymentSummary] = useState([]);
+  const [profitSummary, setProfitSummary] = useState({ revenue: 0, cost: 0, profit: 0, marginPercent: 0 });
   const [invoices, setInvoices] = useState([]);
   const [range, setRange] = useState("30d");
 
@@ -33,12 +35,16 @@ export default function Reports() {
       api.get(`/reports/daily?days=${days}`),
       api.get(`/reports/monthly?days=${days}`),
       api.get(`/reports/top-products?days=${days}`),
+      api.get(`/reports/payment-summary?days=${days}`),
+      api.get(`/reports/profit-summary?days=${days}`),
       api.get("/invoices"),
     ])
-      .then(([d, m, t, inv]) => {
+      .then(([d, m, t, ps, prof, inv]) => {
         setDaily(d.data);
         setMonthly(m.data);
         setTopProducts(t.data);
+        setPaymentSummary(ps.data || []);
+        setProfitSummary(prof.data || { revenue: 0, cost: 0, profit: 0, marginPercent: 0 });
         setInvoices(inv.data);
       })
       .catch(() => {});
@@ -58,11 +64,8 @@ export default function Reports() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-white tracking-tight">Analytics</h1>
-          <p className="text-zinc-400 text-sm mt-0.5">Sales &amp; product performance breakdown</p>
-        </div>
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <p className="text-zinc-400 text-sm">Sales, profit margin &amp; payment mode breakdown</p>
 
         {/* Range Filter */}
         <div className="flex gap-1.5 p-1 bg-[#121216] rounded-xl border border-white/10 w-fit">
@@ -83,8 +86,9 @@ export default function Reports() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         <KpiCard title="Total Revenue" value={kpis.revenue} badge="All time" />
+        <KpiCard title={`Est. Profit (${range})`} value={`₹${Math.round(profitSummary.profit).toLocaleString()}`} badge={`${profitSummary.marginPercent}% margin`} />
         <KpiCard title="Total Invoices" value={kpis.invoices} badge="Issued" />
         <KpiCard title="Avg. Invoice" value={kpis.avg} badge="Per bill" />
       </div>
@@ -210,6 +214,34 @@ export default function Reports() {
             </BarChart>
           </ResponsiveContainer>
         </div>
+      </div>
+
+      {/* Payment Mode / Register Closing Summary */}
+      <div className="pro-card p-6">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-base font-bold text-white">Payment Mode &amp; Register Summary</h3>
+          <span className="text-xs text-zinc-500">Excludes returned bills</span>
+        </div>
+        {paymentSummary.length > 0 ? (
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {paymentSummary.map((pm) => (
+              <div
+                key={pm._id}
+                className="p-4 rounded-xl bg-[#09090b] border border-white/[0.07]"
+              >
+                <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                  {pm._id}
+                </p>
+                <p className="text-xl font-extrabold text-amber-400 font-mono-num mt-1.5">
+                  ₹{Number(pm.total || 0).toLocaleString()}
+                </p>
+                <p className="text-xs text-zinc-500 mt-1">{pm.count} bills</p>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-zinc-500">No payment data in this period.</p>
+        )}
       </div>
     </div>
   );

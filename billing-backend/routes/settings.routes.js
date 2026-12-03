@@ -18,15 +18,17 @@ router.get("/", async (req, res) => {
   }
 });
 
-router.post("/", async (req, res) => {
+router.post("/", auth.requireRole("admin"), async (req, res) => {
   try {
-    let settings = await Settings.findOne();
-    if (!settings) {
-      settings = new Settings(req.body);
-    } else {
-      settings = Object.assign(settings, req.body);
-    }
-    await settings.save();
+    const payload = { ...req.body };
+    delete payload._id;
+    delete payload.__v;
+
+    const settings = await Settings.findOneAndUpdate(
+      {},
+      { $set: payload },
+      { new: true, upsert: true, setDefaultsOnInsert: true }
+    );
     res.json(settings);
   } catch (err) {
     res.status(500).json({ error: err.message });

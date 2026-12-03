@@ -6,23 +6,39 @@ const invoiceSchema = new mongoose.Schema({
     _id: mongoose.Schema.Types.ObjectId,
     name: String,
     phone: String,
-    gstNumber: String
+    gstNumber: String,
   },
   items: [
     {
       productId: mongoose.Schema.Types.ObjectId,
       name: String,
+      hsnCode: String,
+      costPrice: { type: Number, default: 0 },
       price: Number,
       quantity: Number,
       gstPercent: Number,
-      total: Number
-    }
+      total: Number,
+    },
   ],
   subTotal: Number,
-  gstTotal: Number,
+  discountPercent: { type: Number, default: 0 },
+  discountAmount: { type: Number, default: 0 },
+  gstTotal: { type: Number, default: 0 },
   grandTotal: Number,
-  status: { type: String, enum: ["Paid", "Pending", "Overdue"], default: "Pending" },
-  createdAt: { type: Date, default: Date.now }
+  notes: { type: String, default: "" },
+  paymentMethod: {
+    type: String,
+    enum: ["Cash", "UPI", "Card", "Credit"],
+    default: "Cash",
+  },
+  amountPaid: { type: Number, default: 0 },
+  balanceDue: { type: Number, default: 0 },
+  status: {
+    type: String,
+    enum: ["Paid", "Pending", "Overdue", "Returned"],
+    default: "Pending",
+  },
+  createdAt: { type: Date, default: Date.now },
 });
 
 module.exports = mongoose.model("Invoice", invoiceSchema);

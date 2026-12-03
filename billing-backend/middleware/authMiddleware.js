@@ -1,6 +1,6 @@
 const jwt = require("jsonwebtoken");
 
-module.exports = function authMiddleware(req, res, next) {
+function authMiddleware(req, res, next) {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     return res.status(401).json({ msg: "No token provided, authorization denied" });
@@ -11,8 +11,16 @@ module.exports = function authMiddleware(req, res, next) {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     req.user = decoded;
     next();
-  } catch (err) {
+  } catch {
     return res.status(401).json({ msg: "Token is invalid or expired" });
   }
+}
+
+authMiddleware.requireRole = (...roles) => (req, res, next) => {
+  if (!req.user || !roles.includes(req.user.role)) {
+    return res.status(403).json({ msg: "Admin permission required" });
+  }
+  next();
 };
 
+module.exports = authMiddleware;

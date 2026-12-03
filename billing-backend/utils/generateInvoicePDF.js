@@ -47,10 +47,11 @@ module.exports = async function generateInvoicePDF(invoice, res) {
     .text(`Email: ${settings.email}`)
     .text(`GSTIN: ${settings.gstNumber}`);
 
+  const hasGst = (invoice.gstTotal || 0) > 0;
   doc
     .font("Helvetica-Bold")
     .fontSize(18)
-    .text("TAX INVOICE", 400, 40, { align: "right" });
+    .text(hasGst ? "TAX INVOICE" : "INVOICE", 400, 40, { align: "right" });
 
   doc
     .font("Helvetica")
@@ -92,7 +93,9 @@ module.exports = async function generateInvoicePDF(invoice, res) {
   doc.text("Item", 40, tableY);
   doc.text("Qty", 260, tableY, { width: 40, align: "right" });
   doc.text("Rate", 310, tableY, { width: 70, align: "right" });
-  doc.text("GST %", 390, tableY, { width: 50, align: "right" });
+  if (hasGst) {
+    doc.text("GST %", 390, tableY, { width: 50, align: "right" });
+  }
   doc.text("Amount", 450, tableY, { width: 90, align: "right" });
 
   drawLine(tableY + 15);
@@ -112,7 +115,9 @@ module.exports = async function generateInvoicePDF(invoice, res) {
     doc.text(item.name, 40, rowY, { width: 200 });
     doc.text(String(item.quantity), 260, rowY, { width: 40, align: "right" });
     doc.text(currency(item.price), 310, rowY, { width: 70, align: "right" });
-    doc.text(`${item.gstPercent}%`, 390, rowY, { width: 50, align: "right" });
+    if (hasGst) {
+      doc.text(`${item.gstPercent}%`, 390, rowY, { width: 50, align: "right" });
+    }
     doc.text(currency(item.total), 450, rowY, { width: 90, align: "right" });
 
     rowY += rowHeight;
@@ -128,26 +133,44 @@ module.exports = async function generateInvoicePDF(invoice, res) {
   /* ---------------- TOTALS ---------------- */
   const totalsY = rowY + 20;
   const totalsX = 350;
+  let offsetY = 0;
 
   doc.font("Helvetica").fontSize(10);
 
-  doc.text("Subtotal", totalsX, totalsY);
-  doc.text(currency(invoice.subTotal), totalsX + 120, totalsY, {
+  doc.text("Subtotal", totalsX, totalsY + offsetY);
+  doc.text(currency(invoice.subTotal), totalsX + 120, totalsY + offsetY, {
     align: "right",
   });
+  offsetY += 15;
 
-  doc.text("GST", totalsX, totalsY + 15);
-  doc.text(currency(invoice.gstTotal), totalsX + 120, totalsY + 15, {
-    align: "right",
-  });
+  if (invoice.discountAmount > 0) {
+    doc.text(`Discount (${invoice.discountPercent || 0}%)`, totalsX, totalsY + offsetY);
+    doc.text(`-${currency(invoice.discountAmount)}`, totalsX + 120, totalsY + offsetY, {
+      align: "right",
+    });
+    offsetY += 15;
+  }
 
-  drawLine(totalsY + 35);
+  if (hasGst) {
+    doc.text("GST", totalsX, totalsY + offsetY);
+    doc.text(currency(invoice.gstTotal), totalsX + 120, totalsY + offsetY, {
+      align: "right",
+    });
+    offsetY += 15;
+  }
+
+  drawLine(totalsY + offsetY + 5);
 
   doc.font("Helvetica-Bold").fontSize(12);
-  doc.text("Grand Total", totalsX, totalsY + 45);
-  doc.text(currency(invoice.grandTotal), totalsX + 120, totalsY + 45, {
+  doc.text("Grand Total", totalsX, totalsY + offsetY + 15);
+  doc.text(currency(invoice.grandTotal), totalsX + 120, totalsY + offsetY + 15, {
     align: "right",
   });
+
+  if (invoice.paymentMethod) {
+    doc.font("Helvetica").fontSize(9).fillColor("#444444");
+    doc.text(`Payment Mode: ${invoice.paymentMethod}`, 40, totalsY + offsetY + 17);
+  }
 
   /* ---------------- FOOTER ---------------- */
   doc
@@ -155,7 +178,7 @@ module.exports = async function generateInvoicePDF(invoice, res) {
     .font("Helvetica")
     .fillColor("#666666")
     .text(
-      "This is a computer-generated invoice. No signature required.",
+      settings.receiptFooter || "This is a computer-generated invoice. No signature required.",
       40,
       780,
       { align: "center", width: 515 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import api from "../api/axios";
-import { UserPlus, Phone, MapPin, Edit2, Trash2, Users, AlertCircle, Search, Download } from "lucide-react";
+import { UserPlus, Phone, MapPin, Edit2, Trash2, Users, AlertCircle, Search, Download, Receipt, X } from "lucide-react";
 import { useToast } from "../components/ui/toastContext";
 
 export default function Customers() {
@@ -17,6 +17,8 @@ export default function Customers() {
 
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [customerToDelete, setCustomerToDelete] = useState(null);
+  const [ledgerCustomer, setLedgerCustomer] = useState(null);
+  const [allInvoices, setAllInvoices] = useState([]);
   const toast = useToast();
 
   const loadCustomers = async () => {
@@ -30,10 +32,12 @@ export default function Customers() {
 
   useEffect(() => {
     let cancelled = false;
-    api
-      .get("/customers")
-      .then((res) => {
-        if (!cancelled) setCustomers(res.data);
+    Promise.all([api.get("/customers"), api.get("/invoices")])
+      .then(([custRes, invRes]) => {
+        if (!cancelled) {
+          setCustomers(custRes.data);
+          setAllInvoices(invRes.data || []);
+        }
       })
       .catch(() => {
         if (!cancelled) toast.show("error", "Failed to load customers");
@@ -128,19 +132,33 @@ export default function Customers() {
       : customers;
   }, [customers, search]);
 
+  const ledgerInvoices = useMemo(() => {
+    if (!ledgerCustomer) return [];
+    return allInvoices.filter(
+      (inv) => inv.customer?._id === ledgerCustomer._id
+    );
+  }, [ledgerCustomer, allInvoices]);
+
+  const ledgerStats = useMemo(() => {
+    const spent = ledgerInvoices
+      .filter((i) => i.status !== "Returned")
+      .reduce((s, i) => s + (i.grandTotal || 0), 0);
+    const due = ledgerInvoices
+      .filter((i) => i.status !== "Returned" && i.status !== "Paid")
+      .reduce((s, i) => s + (i.balanceDue ?? (i.grandTotal || 0) - (i.amountPaid || 0)), 0);
+    return { spent, due };
+  }, [ledgerInvoices]);
+
   return (
     <div className="space-y-6 relative">
       {/* HEADER */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-white tracking-tight">Customers</h1>
-          <p className="text-zinc-400 text-sm mt-0.5">Manage your client directory &amp; GSTINs</p>
-        </div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <p className="text-zinc-400 text-sm">Manage your client directory, GSTINs &amp; credit ledger</p>
         <button
           onClick={exportCSV}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#121216] border border-white/10 hover:border-white/20 text-zinc-200 rounded-xl transition-all text-sm font-semibold"
+          className="inline-flex items-center gap-2 px-3.5 py-2 bg-[#121216] border border-white/10 hover:border-white/20 text-zinc-200 rounded-xl transition-all text-xs font-bold w-fit"
         >
-          <Download size={16} /> Export CSV
+          <Download size={15} /> Export CSV
         </button>
       </div>
 
@@ -246,6 +264,13 @@ export default function Customers() {
           <div key={c._id} className="pro-card p-5 relative">
             <div className="absolute top-4 right-4 flex gap-1.5">
               <button
+                onClick={() => setLedgerCustomer(c)}
+                className="p-2 rounded-lg bg-amber-400/10 text-amber-400 hover:bg-amber-400/20 transition-colors"
+                title="Customer Ledger"
+              >
+                <Receipt size={15} />
+              </button>
+              <button
                 onClick={() => editCustomer(c)}
                 className="p-2 rounded-lg bg-white/5 text-zinc-300 hover:bg-white/10 transition-colors"
               >
@@ -344,6 +369,13 @@ export default function Customers() {
                     <td className="px-6 py-4 text-right">
                       <div className="flex justify-end gap-1.5">
                         <button
+                          onClick={() => setLedgerCustomer(c)}
+                          className="p-2 rounded-lg bg-amber-400/10 text-amber-400 hover:bg-amber-400/20 transition-colors"
+                          title="Purchase History & Credit"
+                        >
+                          <Receipt size={15} />
+                        </button>
+                        <button
                           onClick={() => editCustomer(c)}
                           className="p-2 rounded-lg bg-white/5 text-zinc-300 hover:bg-white/10 hover:text-white transition-colors"
                           title="Edit"
@@ -409,6 +441,68 @@ export default function Customers() {
                 Delete
               </button>
             </div>
+          </div>
+        </div>
+      )}
+      {/* Customer Ledger Modal */}
+      {ledgerCustomer && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+          <div className="bg-[#121216] border border-white/10 rounded-2xl w-full max-w-xl p-6 shadow-2xl max-h-[85vh] overflow-y-auto">
+            <div className="flex items-start justify-between mb-4">
+              <div>
+                <h3 className="text-lg font-bold text-white">{ledgerCustomer.name} — Ledger</h3>
+                <p className="text-xs text-zinc-400 font-mono-num">{ledgerCustomer.phone}</p>
+              </div>
+              <button
+                onClick={() => setLedgerCustomer(null)}
+                className="p-1.5 rounded-lg bg-white/5 text-zinc-400 hover:text-white"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 mb-5">
+              <div className="p-3.5 rounded-xl bg-[#09090b] border border-white/10">
+                <p className="text-[11px] font-bold uppercase text-zinc-500">Total Billed</p>
+                <p className="text-lg font-extrabold text-white font-mono-num mt-1">
+                  ₹{ledgerStats.spent.toLocaleString()}
+                </p>
+              </div>
+              <div className="p-3.5 rounded-xl bg-[#09090b] border border-white/10">
+                <p className="text-[11px] font-bold uppercase text-zinc-500">Balance Due</p>
+                <p className={`text-lg font-extrabold font-mono-num mt-1 ${ledgerStats.due > 0 ? "text-red-400" : "text-emerald-400"}`}>
+                  ₹{ledgerStats.due.toLocaleString()}
+                </p>
+              </div>
+            </div>
+
+            {ledgerInvoices.length > 0 ? (
+              <div className="space-y-2">
+                {ledgerInvoices.map((inv) => (
+                  <div
+                    key={inv._id}
+                    className="flex items-center justify-between p-3 rounded-xl bg-[#09090b] border border-white/[0.07] text-sm"
+                  >
+                    <div>
+                      <p className="font-bold text-white font-mono-num">{inv.invoiceNumber}</p>
+                      <p className="text-xs text-zinc-500">
+                        {new Date(inv.createdAt).toLocaleDateString()} · {inv.paymentMethod || "Cash"}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-bold text-amber-400 font-mono-num">
+                        ₹{inv.grandTotal?.toLocaleString()}
+                      </p>
+                      <p className="text-[11px] text-zinc-400">{inv.status}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-zinc-500 text-center py-6">
+                No invoices recorded for this customer yet.
+              </p>
+            )}
           </div>
         </div>
       )}
