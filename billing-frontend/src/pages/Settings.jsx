@@ -1,6 +1,6 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import api from "../api/axios";
-import { Settings as SettingsIcon, Save, Lock, Users, UserPlus, Trash2, Receipt, Download, Keyboard, RotateCcw } from "lucide-react";
+import { Settings as SettingsIcon, Save, Lock, Users, UserPlus, Trash2, Receipt, Download, Upload, Keyboard, RotateCcw } from "lucide-react";
 import { useToast } from "../components/ui/toastContext";
 import { AuthContext } from "../context/authContextObject";
 import Dropdown from "../components/ui/Dropdown";
@@ -41,6 +41,8 @@ export default function Settings() {
   const [capturingKey, setCapturingKey] = useState(null);
   const [loading, setLoading] = useState(false);
   const [backingUp, setBackingUp] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const restoreInputRef = useRef(null);
   const [pwForm, setPwForm] = useState({ currentPassword: "", newPassword: "" });
   const [pwLoading, setPwLoading] = useState(false);
   const [staff, setStaff] = useState([]);
@@ -189,7 +191,7 @@ export default function Settings() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `ledgerflow-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `softgenz-backup-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
       toast.show("success", "Full backup downloaded");
@@ -197,6 +199,35 @@ export default function Settings() {
       toast.show("error", "Failed to export backup");
     } finally {
       setBackingUp(false);
+    }
+  };
+
+  const handleRestoreBackup = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setRestoring(true);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const res = await api.post("/settings/restore", parsed);
+      if (parsed.settings) {
+        setSettings((prev) => ({
+          ...prev,
+          ...parsed.settings,
+          hotkeys: { ...DEFAULT_HOTKEYS, ...(parsed.settings.hotkeys || {}) },
+        }));
+      }
+      const s = res.data?.summary;
+      toast.show(
+        "success",
+        `Restored ${s?.products || 0} products, ${s?.customers || 0} customers, ${s?.invoices || 0} invoices`
+      );
+    } catch (err) {
+      toast.show("error", err.response?.data?.msg || err.response?.data?.error || "Invalid backup file");
+    } finally {
+      setRestoring(false);
     }
   };
 
@@ -423,15 +454,33 @@ export default function Settings() {
               {loading ? "Saving..." : "Save Preferences"}
             </button>
 
-            <button
-              type="button"
-              onClick={handleDownloadBackup}
-              disabled={backingUp}
-              className="inline-flex items-center gap-2 rounded-xl px-4 py-2 font-bold text-xs bg-white/5 hover:bg-white/10 text-zinc-200 border border-white/10 transition-all"
-            >
-              <Download size={15} />
-              {backingUp ? "Exporting..." : "Download Full Backup (JSON)"}
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleDownloadBackup}
+                disabled={backingUp}
+                className="inline-flex items-center gap-2 rounded-xl px-3.5 py-2 font-bold text-xs bg-white/5 hover:bg-white/10 text-zinc-200 border border-white/10 transition-all"
+              >
+                <Download size={14} />
+                {backingUp ? "Exporting..." : "Export Backup"}
+              </button>
+              <input
+                ref={restoreInputRef}
+                type="file"
+                accept="application/json,.json"
+                onChange={handleRestoreBackup}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => restoreInputRef.current?.click()}
+                disabled={restoring}
+                className="inline-flex items-center gap-2 rounded-xl px-3.5 py-2 font-bold text-xs bg-white/5 hover:bg-white/10 text-amber-400 border border-amber-400/25 transition-all"
+              >
+                <Upload size={14} />
+                {restoring ? "Restoring..." : "Restore Backup"}
+              </button>
+            </div>
           </div>
         </div>
 

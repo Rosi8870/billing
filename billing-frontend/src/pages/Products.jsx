@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import api from "../api/axios";
 import {
   Edit2,
@@ -19,13 +19,18 @@ import Dropdown from "../components/ui/Dropdown";
 
 export default function Products() {
   const [products, setProducts] = useState([]);
+  const [totalProducts, setTotalProducts] = useState(0);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [allCategories, setAllCategories] = useState(["All"]);
   const [search, setSearch] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("All");
   const [form, setForm] = useState({
     name: "",
     barcode: "",
-    hsnCode: "",
     category: "General",
     unit: "pcs",
+    expiryDate: "",
     costPrice: "",
     price: "",
     gstPercent: "",
@@ -40,10 +45,24 @@ export default function Products() {
   const [cameraOpen, setCameraOpen] = useState(false);
   const toast = useToast();
 
-  const loadProducts = async () => {
+  const loadProducts = async (targetPage = page) => {
     try {
-      const res = await api.get("/products");
-      setProducts(res.data);
+      const params = new URLSearchParams({
+        page: String(targetPage),
+        limit: "25",
+        ...(search.trim() ? { search: search.trim() } : {}),
+        ...(selectedCategory !== "All" ? { category: selectedCategory } : {}),
+      });
+      const res = await api.get(`/products?${params.toString()}`);
+      if (Array.isArray(res.data)) {
+        setProducts(res.data);
+        setTotalProducts(res.data.length);
+        setTotalPages(1);
+      } else {
+        setProducts(res.data.items || []);
+        setTotalProducts(res.data.total || 0);
+        setTotalPages(res.data.totalPages || 1);
+      }
     } catch {
       toast.show("error", "Failed to load products");
     }
@@ -51,10 +70,30 @@ export default function Products() {
 
   useEffect(() => {
     let cancelled = false;
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: "25",
+      ...(search.trim() ? { search: search.trim() } : {}),
+      ...(selectedCategory !== "All" ? { category: selectedCategory } : {}),
+    });
     api
-      .get("/products")
+      .get(`/products?${params.toString()}`)
       .then((res) => {
-        if (!cancelled) setProducts(res.data);
+        if (cancelled) return;
+        if (Array.isArray(res.data)) {
+          setProducts(res.data);
+          setTotalProducts(res.data.length);
+          setTotalPages(1);
+        } else {
+          const items = res.data.items || [];
+          setProducts(items);
+          setTotalProducts(res.data.total || 0);
+          setTotalPages(res.data.totalPages || 1);
+          setAllCategories((prev) => {
+            const merged = new Set([...prev, ...items.map((p) => p.category || "General")]);
+            return ["All", ...Array.from(merged).filter((c) => c !== "All").sort()];
+          });
+        }
       })
       .catch(() => {
         if (!cancelled) toast.show("error", "Failed to load products");
@@ -62,7 +101,7 @@ export default function Products() {
     return () => {
       cancelled = true;
     };
-  }, [toast]);
+  }, [toast, page, search, selectedCategory]);
 
   const addProduct = async () => {
     if (!form.name || !form.price) return;
@@ -71,9 +110,9 @@ export default function Products() {
       const payload = {
         name: form.name,
         barcode: form.barcode.trim(),
-        hsnCode: form.hsnCode.trim(),
         category: form.category.trim() || "General",
         unit: form.unit || "pcs",
+        expiryDate: form.expiryDate || null,
         costPrice: Number(form.costPrice || 0),
         price: Number(form.price),
         gstPercent: Number(form.gstPercent || 0),
@@ -93,9 +132,9 @@ export default function Products() {
       setForm({
         name: "",
         barcode: "",
-        hsnCode: "",
         category: "General",
         unit: "pcs",
+        expiryDate: "",
         costPrice: "",
         price: "",
         gstPercent: "",
@@ -115,9 +154,9 @@ export default function Products() {
     setForm({
       name: p.name,
       barcode: p.barcode || "",
-      hsnCode: p.hsnCode || "",
       category: p.category || "General",
       unit: p.unit || "pcs",
+      expiryDate: p.expiryDate ? new Date(p.expiryDate).toISOString().slice(0, 10) : "",
       costPrice: p.costPrice ?? "",
       price: p.price,
       gstPercent: p.gstPercent,
@@ -219,16 +258,8 @@ export default function Products() {
     URL.revokeObjectURL(url);
   };
 
-  const filteredProducts = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return q
-      ? products.filter(
-          (p) =>
-            p.name?.toLowerCase().includes(q) ||
-            p.barcode?.toLowerCase().includes(q)
-        )
-      : products;
-  }, [products, search]);
+  const categories = allCategories;
+  const filteredProducts = products;
 
   return (
     <div className="space-y-6 relative">
@@ -367,17 +398,6 @@ export default function Products() {
           </div>
           <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
-              HSN / SAC
-            </label>
-            <input
-              placeholder="Optional"
-              value={form.hsnCode}
-              onChange={(e) => setForm({ ...form, hsnCode: e.target.value })}
-              className="input w-full font-mono-num"
-            />
-          </div>
-          <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
               Stock
             </label>
             <input
@@ -400,6 +420,17 @@ export default function Products() {
               className="input w-full font-mono-num"
             />
           </div>
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+              Expiry Date
+            </label>
+            <input
+              type="date"
+              value={form.expiryDate}
+              onChange={(e) => setForm({ ...form, expiryDate: e.target.value })}
+              className="input w-full font-mono-num text-sm"
+            />
+          </div>
         </div>
         <div className="mt-5 flex items-center gap-3">
           <button
@@ -420,9 +451,9 @@ export default function Products() {
                 setForm({
                   name: "",
                   barcode: "",
-                  hsnCode: "",
                   category: "General",
                   unit: "pcs",
+                  expiryDate: "",
                   costPrice: "",
                   price: "",
                   gstPercent: "",
@@ -440,20 +471,43 @@ export default function Products() {
 
       {/* Products Table */}
       <div className="pro-card overflow-hidden">
-        <div className="px-6 py-4 border-b border-white/[0.07] bg-white/[0.02] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <h3 className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">
-            Inventory ({filteredProducts.length})
-          </h3>
-          <div className="relative w-full sm:w-64">
-            <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search products or barcode..."
-              className="input w-full !pl-9 !py-2 text-sm"
-            />
+        <div className="px-6 py-4 border-b border-white/[0.07] bg-white/[0.02] space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h3 className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">
+              Inventory ({totalProducts})
+            </h3>
+            <div className="relative w-full sm:w-64">
+              <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Search products or barcode..."
+                className="input w-full !pl-9 !py-2 text-sm"
+              />
+            </div>
           </div>
+          {categories.length > 2 && (
+            <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+              {categories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap border transition-all ${
+                    selectedCategory === cat
+                      ? "bg-amber-400 text-zinc-950 border-amber-400"
+                      : "bg-[#09090b] text-zinc-400 border-white/[0.08] hover:text-white"
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         {filteredProducts.length > 0 ? (
           <div className="overflow-x-auto">
@@ -462,6 +516,7 @@ export default function Products() {
                 <tr>
                   <th className="px-6 py-3.5">Name</th>
                   <th className="px-6 py-3.5">Barcode</th>
+                  <th className="px-6 py-3.5">Expiry</th>
                   <th className="px-6 py-3.5">Price</th>
                   <th className="px-6 py-3.5">GST</th>
                   <th className="px-6 py-3.5">Stock</th>
@@ -478,7 +533,28 @@ export default function Products() {
                           {p.barcode}
                         </span>
                       ) : (
-                        "—"
+                        "-"
+                      )}
+                    </td>
+                    <td className="px-6 py-4 text-xs font-mono-num">
+                      {p.expiryDate ? (
+                        (() => {
+                          const exp = new Date(p.expiryDate).getTime();
+                          const diffDays = Math.ceil((exp - Date.now()) / (24 * 60 * 60 * 1000));
+                          const badgeClass =
+                            diffDays <= 0
+                              ? "bg-red-500/15 text-red-400 border-red-500/25"
+                              : diffDays <= 30
+                              ? "bg-amber-400/15 text-amber-400 border-amber-400/25"
+                              : "bg-white/5 text-zinc-300 border-white/10";
+                          return (
+                            <span className={`inline-flex items-center px-2 py-0.5 rounded-md border ${badgeClass}`}>
+                              {new Date(p.expiryDate).toLocaleDateString()}
+                            </span>
+                          );
+                        })()
+                      ) : (
+                        <span className="text-zinc-600">-</span>
                       )}
                     </td>
                     <td className="px-6 py-4 text-amber-400 font-bold font-mono-num">
@@ -528,6 +604,32 @@ export default function Products() {
             <p className="text-zinc-500 text-sm max-w-sm">
               Add your first product above or adjust your search filter.
             </p>
+          </div>
+        )}
+
+        {totalPages > 1 && (
+          <div className="px-6 py-3.5 border-t border-white/[0.07] flex items-center justify-between text-xs text-zinc-400">
+            <span className="font-mono-num">
+              Page {page} of {totalPages} ({totalProducts} items)
+            </span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 disabled:opacity-40 text-zinc-200 font-semibold"
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 disabled:opacity-40 text-zinc-200 font-semibold"
+              >
+                Next
+              </button>
+            </div>
           </div>
         )}
       </div>

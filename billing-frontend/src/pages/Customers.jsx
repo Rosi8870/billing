@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+﻿import { useEffect, useMemo, useState } from "react";
 import api from "../api/axios";
 import { UserPlus, Phone, MapPin, Edit2, Trash2, Users, AlertCircle, Search, Download, Receipt, X } from "lucide-react";
 import { useToast } from "../components/ui/toastContext";
@@ -351,7 +351,7 @@ export default function Customers() {
                           {c.gstNumber}
                         </span>
                       ) : (
-                        <span className="text-zinc-500 font-medium">—</span>
+                        <span className="text-zinc-500 font-medium">-</span>
                       )}
                     </td>
                     <td className="px-6 py-4 text-zinc-400">
@@ -363,7 +363,7 @@ export default function Customers() {
                           </span>
                         </div>
                       ) : (
-                        <span className="text-zinc-500 font-medium">—</span>
+                        <span className="text-zinc-500 font-medium">-</span>
                       )}
                     </td>
                     <td className="px-6 py-4 text-right">
@@ -450,7 +450,7 @@ export default function Customers() {
           <div className="bg-[#121216] border border-white/10 rounded-2xl w-full max-w-xl p-6 shadow-2xl max-h-[85vh] overflow-y-auto">
             <div className="flex items-start justify-between mb-4">
               <div>
-                <h3 className="text-lg font-bold text-white">{ledgerCustomer.name} — Ledger</h3>
+                <h3 className="text-lg font-bold text-white">{ledgerCustomer.name} - Ledger</h3>
                 <p className="text-xs text-zinc-400 font-mono-num">{ledgerCustomer.phone}</p>
               </div>
               <button

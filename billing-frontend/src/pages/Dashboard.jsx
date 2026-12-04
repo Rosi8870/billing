@@ -6,6 +6,7 @@ import {
 } from "recharts";
 import { FileText, Users, Package, IndianRupee, ArrowUpRight } from "lucide-react";
 import { Link } from "react-router-dom";
+import Dropdown from "../components/ui/Dropdown";
 
 const Card = ({ title, value, icon, iconClass }) => {
   const IconComp = icon;
@@ -133,14 +134,17 @@ export default function Dashboard() {
               <h3 className="text-base font-bold text-white">Revenue Overview</h3>
               <p className="text-xs text-zinc-500">Daily sales performance</p>
             </div>
-            <select
-              value={daysRange}
-              onChange={(e) => setDaysRange(Number(e.target.value))}
-              className="bg-[#09090b] border border-white/10 text-zinc-200 text-xs font-semibold rounded-lg px-3 py-1.5 outline-none focus:border-amber-400 transition-colors"
-            >
-              <option value={7}>Last 7 days</option>
-              <option value={30}>Last 30 days</option>
-            </select>
+            <div className="w-32">
+              <Dropdown
+                variant="table"
+                value={daysRange}
+                onChange={(val) => setDaysRange(Number(val))}
+                options={[
+                  { value: 7, label: "Last 7 days" },
+                  { value: 30, label: "Last 30 days" },
+                ]}
+              />
+            </div>
           </div>
 
           <div className="h-72 w-full">

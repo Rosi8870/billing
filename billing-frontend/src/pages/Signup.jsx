@@ -51,7 +51,7 @@ export default function Signup() {
             <BrandLogo size={54} />
           </div>
           <h1 className="text-2xl font-extrabold tracking-tight text-white">
-            Create your Ledger<span className="text-amber-400">Flow</span> account
+            Create your Soft<span className="text-amber-400">Genz</span> account
           </h1>
           <p className="text-zinc-400 text-sm mt-1.5">
             Start managing POS, inventory &amp; invoices

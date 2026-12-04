@@ -11,6 +11,8 @@ const productSchema = new mongoose.Schema({
   hsnCode: { type: String, default: "" },
   category: { type: String, default: "General" },
   unit: { type: String, default: "pcs" },
+  batchNumber: { type: String, default: "" },
+  expiryDate: { type: Date, default: null },
   costPrice: { type: Number, default: 0 },
   price: Number,
   gstPercent: { type: Number, default: 0 },

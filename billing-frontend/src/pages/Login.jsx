@@ -46,7 +46,7 @@ export default function Login() {
             <BrandLogo size={54} />
           </div>
           <h1 className="text-2xl font-extrabold tracking-tight text-white">
-            Sign in to Ledger<span className="text-amber-400">Flow</span>
+            Sign in to Soft<span className="text-amber-400">Genz</span>
           </h1>
           <p className="text-zinc-400 text-sm mt-1.5">
             POS, inventory &amp; GST billing workspace

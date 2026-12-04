@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import api from "../api/axios";
 import Dropdown from "../components/ui/Dropdown";
@@ -21,6 +21,8 @@ import {
   Play,
   Clock,
   MessageCircle,
+  WifiOff,
+  RefreshCw,
 } from "lucide-react";
 import { useToast } from "../components/ui/toastContext";
 
@@ -40,6 +42,7 @@ export default function CreateInvoice() {
 
   // POS Quick-Tap Product Search & Barcode Scanner
   const [productQuery, setProductQuery] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("All");
   const [barcodeInput, setBarcodeInput] = useState("");
   const [cameraOpen, setCameraOpen] = useState(false);
   const barcodeRef = useRef(null);
@@ -69,6 +72,58 @@ export default function CreateInvoice() {
 
   const toast = useToast();
   const navigate = useNavigate();
+
+  // Offline status & offline invoice queue
+  const [isOnline, setIsOnline] = useState(typeof navigator !== "undefined" ? navigator.onLine : true);
+  const [offlineQueue, setOfflineQueue] = useState(() => {
+    try {
+      const raw = localStorage.getItem("posOfflineBills");
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [syncing, setSyncing] = useState(false);
+
+  useEffect(() => {
+    localStorage.setItem("posOfflineBills", JSON.stringify(offlineQueue));
+  }, [offlineQueue]);
+
+  const syncOfflineBills = useCallback(async () => {
+    if (offlineQueue.length === 0 || !navigator.onLine) return;
+    setSyncing(true);
+    const remaining = [];
+    let syncedCount = 0;
+    for (const bill of offlineQueue) {
+      try {
+        await api.post("/invoices", bill.payload);
+        syncedCount += 1;
+      } catch (err) {
+        if (!err.response) {
+          remaining.push(bill);
+        }
+      }
+    }
+    setOfflineQueue(remaining);
+    setSyncing(false);
+    if (syncedCount > 0) {
+      toast.show("success", `Synced ${syncedCount} offline bill(s)`);
+    }
+  }, [offlineQueue, toast]);
+
+  useEffect(() => {
+    const onOnline = () => {
+      setIsOnline(true);
+      syncOfflineBills();
+    };
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, [syncOfflineBills]);
 
   useEffect(() => {
     Promise.all([api.get("/customers"), api.get("/products"), api.get("/settings")])
@@ -207,16 +262,23 @@ export default function CreateInvoice() {
     }
   };
 
+  const categories = useMemo(() => {
+    const set = new Set(products.map((p) => p.category || "General"));
+    return ["All", ...Array.from(set).sort()];
+  }, [products]);
+
   const filteredProducts = useMemo(() => {
     const q = productQuery.trim().toLowerCase();
-    return q
-      ? products.filter(
-          (p) =>
-            p.name?.toLowerCase().includes(q) ||
-            p.barcode?.toLowerCase().includes(q)
-        )
-      : products;
-  }, [products, productQuery]);
+    return products.filter((p) => {
+      const cat = p.category || "General";
+      const matchesCat = selectedCategory === "All" || cat === selectedCategory;
+      const matchesQuery =
+        !q ||
+        p.name?.toLowerCase().includes(q) ||
+        p.barcode?.toLowerCase().includes(q);
+      return matchesCat && matchesQuery;
+    });
+  }, [products, productQuery, selectedCategory]);
 
   const totals = useMemo(() => {
     const sub = items.reduce((s, r) => s + r.price * r.qty, 0);
@@ -306,39 +368,92 @@ export default function CreateInvoice() {
       return;
     }
 
-    setSaving(true);
-    try {
-      const res = await api.post("/invoices", {
-        customerId: customerId || "walk-in",
-        status,
-        paymentMethod,
-        discountPercent: totals.discPct,
-        amountPaid: status === "Pending" ? Number(amountPaid || 0) : totals.grand,
-        notes,
-        items: validItems.map((r) => ({
-          productId: r.productId,
-          quantity: r.qty,
-        })),
-      });
-      toast.show("success", "Invoice generated successfully");
+    const billPayload = {
+      customerId: customerId || "walk-in",
+      status,
+      paymentMethod,
+      discountPercent: totals.discPct,
+      amountPaid: status === "Pending" ? Number(amountPaid || 0) : totals.grand,
+      notes,
+      items: validItems.map((r) => ({
+        productId: r.productId,
+        quantity: r.qty,
+      })),
+    };
+
+    const deductLocalStock = () => {
       setProducts((prev) =>
         prev.map((p) => {
           const sold = validItems.find((i) => i.productId === p._id);
           return sold ? { ...p, stock: Math.max(0, p.stock - sold.qty) } : p;
         })
       );
-      setCreatedInvoice(res.data);
-      if (settings?.autoPrint) {
-        printReceipt(res.data);
-      }
+    };
+
+    const resetCart = () => {
       setCustomerId("walk-in");
       setDiscountPercent(0);
       setCashTendered("");
       setAmountPaid("");
       setNotes("");
       setItems([]);
+    };
+
+    if (!navigator.onLine) {
+      const offlineInv = {
+        _id: `offline-${Date.now()}`,
+        invoiceNumber: `OFFLINE-${Date.now().toString().slice(-4)}`,
+        customer: {
+          name:
+            customerId === "walk-in"
+              ? "Walk-in Customer"
+              : customers.find((c) => c._id === customerId)?.name || "Customer",
+        },
+        items: validItems.map((r) => ({
+          name: r.name,
+          price: r.price,
+          quantity: r.qty,
+          gstPercent: r.gst,
+          total: r.total,
+        })),
+        subTotal: totals.sub,
+        discountPercent: totals.discPct,
+        discountAmount: totals.discAmt,
+        gstTotal: totals.gst,
+        grandTotal: totals.grand,
+        paymentMethod,
+        status,
+        notes,
+        createdAt: new Date().toISOString(),
+      };
+      setOfflineQueue((prev) => [...prev, { id: Date.now(), payload: billPayload }]);
+      deductLocalStock();
+      setCreatedInvoice(offlineInv);
+      if (settings?.autoPrint) printReceipt(offlineInv);
+      resetCart();
+      toast.show("info", "Saved offline - will auto-sync when Wi-Fi returns");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const res = await api.post("/invoices", billPayload);
+      toast.show("success", "Invoice generated successfully");
+      deductLocalStock();
+      setCreatedInvoice(res.data);
+      if (settings?.autoPrint) {
+        printReceipt(res.data);
+      }
+      resetCart();
     } catch (err) {
-      toast.show("error", err.response?.data?.msg || "Failed to create invoice");
+      if (!err.response) {
+        setOfflineQueue((prev) => [...prev, { id: Date.now(), payload: billPayload }]);
+        deductLocalStock();
+        resetCart();
+        toast.show("info", "Network lost - bill queued offline for auto-sync");
+      } else {
+        toast.show("error", err.response?.data?.msg || "Failed to create invoice");
+      }
     } finally {
       setSaving(false);
     }
@@ -394,7 +509,7 @@ export default function CreateInvoice() {
   });
 
   const shareWhatsApp = (inv) => {
-    const biz = settings?.businessName || "LedgerFlow POS";
+    const biz = settings?.businessName || "SoftGenz";
     const lines = [
       `*${biz}*`,
       `Invoice: ${inv.invoiceNumber}`,
@@ -422,7 +537,7 @@ export default function CreateInvoice() {
       toast.show("error", "Please allow popups to print receipt");
       return;
     }
-    const bizName = settings?.businessName || "LedgerFlow POS";
+    const bizName = settings?.businessName || "SoftGenz";
     const bizAddr = settings?.address || "";
     const bizPhone = settings?.phone || "";
     const bizGst = settings?.gstNumber || "";
@@ -528,6 +643,22 @@ export default function CreateInvoice() {
         </Link>
 
         <div className="flex items-center gap-2">
+          {!isOnline && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-500/15 border border-red-500/25 text-red-400 text-xs font-bold">
+              <WifiOff size={13} /> Offline Mode
+            </span>
+          )}
+          {offlineQueue.length > 0 && (
+            <button
+              type="button"
+              onClick={syncOfflineBills}
+              disabled={!isOnline || syncing}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/25 text-emerald-400 text-xs font-bold"
+            >
+              <RefreshCw size={13} className={syncing ? "animate-spin" : ""} />
+              Sync Offline ({offlineQueue.length})
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setHeldOpen((o) => !o)}
@@ -668,6 +799,25 @@ export default function CreateInvoice() {
               </div>
             </div>
 
+            {categories.length > 2 && (
+              <div className="flex gap-1.5 overflow-x-auto pb-1 shrink-0">
+                {categories.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat)}
+                    className={`px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap border transition-all ${
+                      selectedCategory === cat
+                        ? "bg-amber-400 text-zinc-950 border-amber-400"
+                        : "bg-[#09090b] text-zinc-400 border-white/[0.08] hover:text-white"
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            )}
+
             {filteredProducts.length > 0 ? (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 flex-1 min-h-0 overflow-y-auto pr-1 content-start">
                 {filteredProducts.map((p) => {
@@ -805,7 +955,7 @@ export default function CreateInvoice() {
             )}
           </div>
 
-          {/* PINNED CHECKOUT FOOTER — ALWAYS VISIBLE */}
+          {/* PINNED CHECKOUT FOOTER - ALWAYS VISIBLE */}
           <div className="shrink-0 border-t border-white/[0.08] pt-2.5 space-y-2">
             <div className="flex items-center justify-between text-xs text-zinc-400">
               <span>

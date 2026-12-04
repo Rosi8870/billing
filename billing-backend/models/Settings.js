@@ -1,10 +1,10 @@
 const mongoose = require("mongoose");
 
 const settingsSchema = new mongoose.Schema({
-  businessName: { type: String, default: "LedgerFlow POS" },
+  businessName: { type: String, default: "SoftGenz" },
   address: { type: String, default: "123 Business Street, Tech City" },
   phone: { type: String, default: "+1 234 567 890" },
-  email: { type: String, default: "contact@ledgerflow.app" },
+  email: { type: String, default: "contact@softgenz.app" },
   gstNumber: { type: String, default: "" },
   invoicePrefix: { type: String, default: "INV-" },
   currencySymbol: { type: String, default: "₹" },

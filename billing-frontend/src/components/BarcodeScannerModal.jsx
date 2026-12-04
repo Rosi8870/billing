@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
 import { Camera, X } from "lucide-react";
 
@@ -173,7 +173,7 @@ export default function BarcodeScannerModal({ open, onClose, onDetected }) {
         />
 
         <p className="text-[11px] text-zinc-500 mt-3">
-          Tip: Hold the barcode ~15–25 cm away, flat &amp; well-lit, or use a USB barcode scanner in the main input box.
+          Tip: Hold the barcode ~15-25 cm away, flat &amp; well-lit, or use a USB barcode scanner in the main input box.
         </p>
 
         <div className="mt-4 flex justify-end">

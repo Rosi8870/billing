@@ -1,7 +1,7 @@
 const mongoose = require("mongoose");
 
 const invoiceSchema = new mongoose.Schema({
-  invoiceNumber: { type: String, unique: true },
+  invoiceNumber: { type: String, index: true },
   customer: {
     _id: mongoose.Schema.Types.ObjectId,
     name: String,
@@ -40,5 +40,7 @@ const invoiceSchema = new mongoose.Schema({
   },
   createdAt: { type: Date, default: Date.now },
 });
+
+invoiceSchema.index({ createdAt: -1 });
 
 module.exports = mongoose.model("Invoice", invoiceSchema);

@@ -14,6 +14,8 @@ router.post("/", async (req, res) => {
       hsnCode = "",
       category = "General",
       unit = "pcs",
+      batchNumber = "",
+      expiryDate = null,
       costPrice = 0,
       price,
       gstPercent = 0,
@@ -36,6 +38,8 @@ router.post("/", async (req, res) => {
       hsnCode: String(hsnCode || "").trim(),
       category: String(category || "General").trim() || "General",
       unit: String(unit || "pcs").trim() || "pcs",
+      batchNumber: String(batchNumber || "").trim(),
+      expiryDate: expiryDate ? new Date(expiryDate) : null,
       costPrice: Math.max(0, Number(costPrice) || 0),
       price: Number(price),
       gstPercent: Number(gstPercent),
@@ -49,9 +53,34 @@ router.post("/", async (req, res) => {
   }
 });
 
-// GET ALL PRODUCTS
+// GET ALL PRODUCTS (supports optional ?page=&limit=&search=&category=)
 router.get("/", async (req, res) => {
   try {
+    if (req.query.page) {
+      const page = Math.max(1, Number(req.query.page) || 1);
+      const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
+      const filter = {};
+      if (req.query.category && req.query.category !== "All") {
+        filter.category = req.query.category;
+      }
+      if (req.query.search && req.query.search.trim()) {
+        const regex = new RegExp(req.query.search.trim(), "i");
+        filter.$or = [{ name: regex }, { barcode: regex }, { batchNumber: regex }];
+      }
+      const [items, total] = await Promise.all([
+        Product.find(filter)
+          .sort({ _id: -1 })
+          .skip((page - 1) * limit)
+          .limit(limit),
+        Product.countDocuments(filter),
+      ]);
+      return res.json({
+        items,
+        total,
+        page,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      });
+    }
     const products = await Product.find();
     res.json(products);
   } catch (err) {
@@ -74,7 +103,7 @@ router.get("/barcode/:code", async (req, res) => {
 // UPDATE PRODUCT
 router.put("/:id", async (req, res) => {
   try {
-    const { name, barcode, hsnCode, category, unit, costPrice, price, gstPercent, stock, lowStockThreshold } = req.body;
+    const { name, barcode, hsnCode, category, unit, batchNumber, expiryDate, costPrice, price, gstPercent, stock, lowStockThreshold } = req.body;
     const cleanBarcode = barcode && String(barcode).trim() ? String(barcode).trim() : undefined;
 
     if (cleanBarcode) {
@@ -89,6 +118,8 @@ router.put("/:id", async (req, res) => {
       ...(hsnCode !== undefined ? { hsnCode: String(hsnCode || "").trim() } : {}),
       ...(category !== undefined ? { category: String(category).trim() || "General" } : {}),
       ...(unit !== undefined ? { unit: String(unit).trim() || "pcs" } : {}),
+      ...(batchNumber !== undefined ? { batchNumber: String(batchNumber || "").trim() } : {}),
+      ...(expiryDate !== undefined ? { expiryDate: expiryDate ? new Date(expiryDate) : null } : {}),
       ...(costPrice !== undefined ? { costPrice: Math.max(0, Number(costPrice) || 0) } : {}),
       ...(price !== undefined ? { price: Number(price) } : {}),
       ...(gstPercent !== undefined ? { gstPercent: Number(gstPercent) } : {}),

@@ -2,7 +2,23 @@ const Invoice = require("../models/Invoice");
 const Product = require("../models/Product");
 const Customer = require("../models/Customer");
 const Settings = require("../models/Settings");
+const Counter = require("../models/Counter");
 const generateInvoicePDF = require("../utils/generateInvoicePDF");
+
+let droppedUniqueIndex = false;
+async function ensureNonUniqueInvoiceIndex() {
+  if (droppedUniqueIndex) return;
+  droppedUniqueIndex = true;
+  await Invoice.collection.dropIndex("invoiceNumber_1").catch(() => {});
+}
+
+function getLocalDateKey() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
 
 // CREATE INVOICE
 exports.createInvoice = async (req, res) => {
@@ -108,11 +124,17 @@ exports.createInvoice = async (req, res) => {
     const paid = validStatus === "Paid" ? grandTotal : Math.min(grandTotal, Math.max(0, Number(amountPaid) || 0));
     const balanceDue = Math.max(0, grandTotal - paid);
 
+    await ensureNonUniqueInvoiceIndex();
     const settings = await Settings.findOne();
     const prefix = settings?.invoicePrefix ? String(settings.invoicePrefix).trim() : "INV-";
+    const counter = await Counter.findByIdAndUpdate(
+      getLocalDateKey(),
+      { $inc: { seq: 1 } },
+      { new: true, upsert: true }
+    );
 
     const invoice = new Invoice({
-      invoiceNumber: `${prefix}${Date.now()}`,
+      invoiceNumber: `${prefix}${counter.seq}`,
       customer: customerData,
       items: finalItems,
       subTotal,
@@ -138,9 +160,34 @@ exports.createInvoice = async (req, res) => {
   }
 };
 
-// GET ALL INVOICES
+// GET ALL INVOICES (supports optional ?page=&limit=&search=&status=)
 exports.getInvoices = async (req, res) => {
   try {
+    if (req.query.page) {
+      const page = Math.max(1, Number(req.query.page) || 1);
+      const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
+      const filter = {};
+      if (req.query.status && req.query.status !== "All") {
+        filter.status = req.query.status;
+      }
+      if (req.query.search && req.query.search.trim()) {
+        const regex = new RegExp(req.query.search.trim(), "i");
+        filter.$or = [{ invoiceNumber: regex }, { "customer.name": regex }];
+      }
+      const [items, total] = await Promise.all([
+        Invoice.find(filter)
+          .sort({ createdAt: -1 })
+          .skip((page - 1) * limit)
+          .limit(limit),
+        Invoice.countDocuments(filter),
+      ]);
+      return res.json({
+        items,
+        total,
+        page,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      });
+    }
     const invoices = await Invoice.find().sort({ createdAt: -1 });
     res.json(invoices);
   } catch (err) {

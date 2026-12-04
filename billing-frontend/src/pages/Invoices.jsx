@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import api from "../api/axios";
 import { FileDown, Trash2, FileText, AlertCircle, Plus, Search, Eye, X, Printer, RotateCcw, IndianRupee, MessageCircle } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -7,6 +7,9 @@ import Dropdown from "../components/ui/Dropdown";
 
 export default function Invoices() {
   const [invoices, setInvoices] = useState([]);
+  const [totalInvoices, setTotalInvoices] = useState(0);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -20,28 +23,58 @@ export default function Invoices() {
   const [paying, setPaying] = useState(false);
   const toast = useToast();
 
-  const loadInvoices = () => {
-    api
-      .get("/invoices")
-      .then((res) => {
-        setInvoices(res.data);
-        setLoading(false);
-      })
-      .catch(() => {
-        toast.show("error", "Failed to load invoices");
-        setLoading(false);
+  const loadInvoices = useCallback(
+    (targetPage = page) => {
+      const params = new URLSearchParams({
+        page: String(targetPage),
+        limit: "25",
+        ...(search.trim() ? { search: search.trim() } : {}),
+        ...(statusFilter !== "All" ? { status: statusFilter } : {}),
       });
-  };
+      api
+        .get(`/invoices?${params.toString()}`)
+        .then((res) => {
+          if (Array.isArray(res.data)) {
+            setInvoices(res.data);
+            setTotalInvoices(res.data.length);
+            setTotalPages(1);
+          } else {
+            setInvoices(res.data.items || []);
+            setTotalInvoices(res.data.total || 0);
+            setTotalPages(res.data.totalPages || 1);
+          }
+          setLoading(false);
+        })
+        .catch(() => {
+          toast.show("error", "Failed to load invoices");
+          setLoading(false);
+        });
+    },
+    [page, search, statusFilter, toast]
+  );
 
   useEffect(() => {
     let cancelled = false;
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: "25",
+      ...(search.trim() ? { search: search.trim() } : {}),
+      ...(statusFilter !== "All" ? { status: statusFilter } : {}),
+    });
     api
-      .get("/invoices")
+      .get(`/invoices?${params.toString()}`)
       .then((res) => {
-        if (!cancelled) {
+        if (cancelled) return;
+        if (Array.isArray(res.data)) {
           setInvoices(res.data);
-          setLoading(false);
+          setTotalInvoices(res.data.length);
+          setTotalPages(1);
+        } else {
+          setInvoices(res.data.items || []);
+          setTotalInvoices(res.data.total || 0);
+          setTotalPages(res.data.totalPages || 1);
         }
+        setLoading(false);
       })
       .catch(() => {
         if (!cancelled) {
@@ -52,7 +85,7 @@ export default function Invoices() {
     return () => {
       cancelled = true;
     };
-  }, [toast]);
+  }, [toast, page, search, statusFilter]);
 
   const downloadPDF = async (id) => {
     try {
@@ -200,17 +233,7 @@ export default function Invoices() {
     }
   };
 
-  const filteredInvoices = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return invoices.filter((inv) => {
-      const matchesStatus = statusFilter === "All" || (inv.status || "Pending") === statusFilter;
-      const matchesQuery =
-        !q ||
-        inv.invoiceNumber?.toLowerCase().includes(q) ||
-        inv.customer?.name?.toLowerCase().includes(q);
-      return matchesStatus && matchesQuery;
-    });
-  }, [invoices, search, statusFilter]);
+  const filteredInvoices = invoices;
 
   if (loading) {
     return (
@@ -243,7 +266,10 @@ export default function Invoices() {
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
             placeholder="Search by invoice # or customer..."
             className="input w-full !pl-10"
           />
@@ -252,7 +278,10 @@ export default function Invoices() {
           {["All", "Paid", "Pending", "Overdue", "Returned"].map((st) => (
             <button
               key={st}
-              onClick={() => setStatusFilter(st)}
+              onClick={() => {
+                setStatusFilter(st);
+                setPage(1);
+              }}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
                 statusFilter === st
                   ? "bg-amber-400 text-zinc-950"
@@ -472,6 +501,32 @@ export default function Invoices() {
             <p className="text-zinc-500 text-sm max-w-sm">
               Create your first invoice or adjust your search/status filter.
             </p>
+          </div>
+        )}
+
+        {totalPages > 1 && (
+          <div className="px-6 py-3.5 border-t border-white/[0.07] flex items-center justify-between text-xs text-zinc-400">
+            <span className="font-mono-num">
+              Page {page} of {totalPages} ({totalInvoices} invoices)
+            </span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 disabled:opacity-40 text-zinc-200 font-semibold"
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 disabled:opacity-40 text-zinc-200 font-semibold"
+              >
+                Next
+              </button>
+            </div>
           </div>
         )}
       </div>
