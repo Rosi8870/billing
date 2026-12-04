@@ -15,6 +15,17 @@ An open-source, full-stack Point of Sale (POS), inventory, and GST billing web a
 - **Idle Screensaver**: Automatic full-screen poster screensaver after 2 minutes of inactivity.
 - **Authentication**: Secure JWT-based login and password hashing with `bcryptjs`.
 
+## Screenshots
+
+### Dashboard
+![SoftGenz Dashboard](docs/screenshots/dashboard.png)
+
+### POS & Quick Billing
+![SoftGenz Create Invoice POS](docs/screenshots/pos.png)
+
+### Inventory & Products
+![SoftGenz Inventory](docs/screenshots/inventory.png)
+
 ## Tech Stack
 
 - **Frontend**: React 19, Vite, Tailwind CSS, React Router, Axios, Lucide Icons, Recharts, `html5-qrcode`, `vite-plugin-pwa`
