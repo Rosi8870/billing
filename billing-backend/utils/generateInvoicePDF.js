@@ -173,16 +173,14 @@ module.exports = async function generateInvoicePDF(invoice, res) {
   }
 
   /* ---------------- FOOTER ---------------- */
+  const footerBase =
+    settings.receiptFooter || "This is a computer-generated invoice. No signature required.";
+  const footerText = settings.whiteLabel ? footerBase : `${footerBase}  |  Powered by SoftGenz`;
   doc
     .fontSize(9)
     .font("Helvetica")
     .fillColor("#666666")
-    .text(
-      settings.receiptFooter || "This is a computer-generated invoice. No signature required.",
-      40,
-      780,
-      { align: "center", width: 515 }
-    );
+    .text(footerText, 40, 780, { align: "center", width: 515 });
 
   doc.end();
 };

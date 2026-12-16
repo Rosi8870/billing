@@ -1,0 +1,61 @@
+{
+  "name": "softgenz-desktop",
+  "version": "1.0.0",
+  "description": "SoftGenz - POS, Inventory & GST Billing Desktop Software",
+  "main": "dist-app/main.bundle.js",
+  "author": "SoftGenz",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2",
+    "pdfkit": "^0.15.0",
+    "sql.js": "^1.12.0"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.softgenz.pos",
+    "productName": "SoftGenz",
+    "directories": {
+      "output": "dist-installer"
+    },
+    "files": [
+      "dist-app/**/*",
+      "preload.js",
+      "frontend-dist/**/*",
+      "icon.png",
+      "package.json"
+    ],
+    "win": {
+      "icon": "icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+    "portable": {
+      "artifactName": "${productName}-Portable-${version}.${ext}"
+    }
+  }
+}
+

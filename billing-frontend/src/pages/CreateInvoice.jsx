@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import api from "../api/axios";
 import Dropdown from "../components/ui/Dropdown";
@@ -600,7 +600,9 @@ export default function CreateInvoice() {
           </table>
           ${inv.notes ? `<hr/><div style="font-size:11px;color:#555;">Note: ${inv.notes}</div>` : ""}
           <hr/>
-          <div class="footer">${settings?.receiptFooter || "Thank you for your business!"}</div>
+          <div class="footer">${settings?.receiptFooter || "Thank you for your business!"}${
+      settings?.whiteLabel ? "" : '<div style="margin-top:4px;font-size:10px;color:#777;">Powered by SoftGenz</div>'
+    }</div>
           <script>window.onload = function(){ window.print(); };</script>
         </body>
       </html>

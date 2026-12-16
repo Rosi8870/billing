@@ -118,6 +118,57 @@ export default function Reports() {
     URL.revokeObjectURL(url);
   };
 
+  const exportGstrCSV = async () => {
+    try {
+      const res = await api.get("/invoices");
+      const allInvoices = Array.isArray(res.data) ? res.data : res.data?.items || [];
+      const daysMap = { "7d": 7, "30d": 30, "90d": 90, all: 0 };
+      const days = daysMap[range] ?? 30;
+      const since = days > 0 ? new Date(Date.now() - days * 86400000) : null;
+
+      const rateMap = new Map();
+      for (const inv of allInvoices) {
+        if (inv.status === "Returned") continue;
+        if (since && new Date(inv.createdAt) < since) continue;
+        for (const item of inv.items || []) {
+          const rate = Number(item.gstPercent) || 0;
+          const taxable = (Number(item.price) || 0) * (Number(item.quantity) || 0);
+          const tax = (taxable * rate) / 100;
+          const prev = rateMap.get(rate) || { rate, taxable: 0, tax: 0, total: 0 };
+          prev.taxable += taxable;
+          prev.tax += tax;
+          prev.total += taxable + tax;
+          rateMap.set(rate, prev);
+        }
+      }
+
+      const rows = Array.from(rateMap.values()).sort((a, b) => a.rate - b.rate);
+      const csvLines = [
+        ["GST Rate %", "Taxable Value", "CGST", "SGST", "Total GST", "Total Value"].join(","),
+        ...rows.map((r) =>
+          [
+            r.rate,
+            r.taxable.toFixed(2),
+            (r.tax / 2).toFixed(2),
+            (r.tax / 2).toFixed(2),
+            r.tax.toFixed(2),
+            r.total.toFixed(2),
+          ].join(",")
+        ),
+      ].join("\n");
+
+      const blob = new Blob([csvLines], { type: "text/csv" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `gstr-summary-${range}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore if offline/unavailable
+    }
+  };
+
   return (
     <div className="space-y-5">
       {/* Top Toolbar */}
@@ -147,6 +198,13 @@ export default function Reports() {
               </button>
             ))}
           </div>
+
+          <button
+            onClick={exportGstrCSV}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#121216] border border-amber-400/25 hover:border-amber-400/50 text-amber-400 text-xs font-bold transition-colors"
+          >
+            <Download size={14} /> GSTR CSV
+          </button>
 
           <button
             onClick={exportReportCSV}

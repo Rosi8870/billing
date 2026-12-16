@@ -5,6 +5,47 @@ const auth = require("../middleware/authMiddleware");
 
 router.use(auth);
 
+// BULK IMPORT PRODUCTS
+router.post("/bulk", async (req, res) => {
+  try {
+    const items = Array.isArray(req.body?.items) ? req.body.items : [];
+    if (items.length === 0) {
+      return res.status(400).json({ msg: "No products provided for import" });
+    }
+    let created = 0;
+    let skipped = 0;
+    for (const raw of items.slice(0, 1000)) {
+      const name = String(raw.name || "").trim();
+      const price = Number(raw.price);
+      if (!name || !Number.isFinite(price) || price < 0) {
+        skipped += 1;
+        continue;
+      }
+      const cleanBarcode = raw.barcode && String(raw.barcode).trim() ? String(raw.barcode).trim() : undefined;
+      if (cleanBarcode && (await Product.findOne({ barcode: cleanBarcode }))) {
+        skipped += 1;
+        continue;
+      }
+      await Product.create({
+        name,
+        ...(cleanBarcode ? { barcode: cleanBarcode } : {}),
+        category: String(raw.category || "General").trim() || "General",
+        unit: String(raw.unit || "pcs").trim() || "pcs",
+        expiryDate: raw.expiryDate ? new Date(raw.expiryDate) : null,
+        costPrice: Math.max(0, Number(raw.costPrice) || 0),
+        price,
+        gstPercent: Math.max(0, Number(raw.gstPercent) || 0),
+        stock: Math.max(0, Number(raw.stock) || 0),
+        lowStockThreshold: Math.max(0, Number(raw.lowStockThreshold) || 10),
+      });
+      created += 1;
+    }
+    res.status(201).json({ created, skipped });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // ADD PRODUCT
 router.post("/", async (req, res) => {
   try {

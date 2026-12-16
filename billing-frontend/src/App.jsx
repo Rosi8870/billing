@@ -4,8 +4,11 @@ import MainLayout from "./layouts/MainLayout";
 import { AuthProvider } from "./context/AuthContext";
 import PrivateRoute from "./components/PrivateRoute";
 
+const isDesktop = import.meta.env.VITE_APP_MODE === "desktop";
+
+const Landing = lazy(() => import("./pages/Landing"));
 const Login = lazy(() => import("./pages/Login"));
-const Signup = lazy(() => import("./pages/Signup"));
+const RoshinthAdmin = lazy(() => import("./pages/RoshinthAdmin"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Products = lazy(() => import("./pages/Products"));
 const Customers = lazy(() => import("./pages/Customers"));
@@ -26,8 +29,9 @@ export default function App() {
       <BrowserRouter>
         <Suspense fallback={<PageLoader />}>
           <Routes>
-            <Route path="/" element={<Login />} />
-            <Route path="/signup" element={<Signup />} />
+            <Route path="/" element={isDesktop ? <Login /> : <Landing />} />
+            <Route path="/login" element={<Login />} />
+            {!isDesktop && <Route path="/roshinthadmin" element={<RoshinthAdmin />} />}
             <Route element={<PrivateRoute />}>
               <Route element={<MainLayout />}>
                 <Route path="/dashboard" element={<Dashboard />} />

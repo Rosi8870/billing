@@ -39,6 +39,7 @@ app.use(express.json());
 /* ---------- ROUTES ---------- */
 app.get("/api/health", (req, res) => res.json({ ok: true }));
 app.use("/api/auth", require("./routes/auth.routes"));
+app.use("/api/admin", require("./routes/admin.routes"));
 app.use("/api/customers", require("./routes/customer.routes"));
 app.use("/api/products", require("./routes/product.routes"));
 app.use("/api/invoices", require("./routes/invoice.routes"));

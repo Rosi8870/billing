@@ -10,6 +10,7 @@ const settingsSchema = new mongoose.Schema({
   currencySymbol: { type: String, default: "₹" },
   defaultGstPercent: { type: Number, default: 0 },
   receiptFooter: { type: String, default: "Thank you for your business!" },
+  whiteLabel: { type: Boolean, default: false },
   autoPrint: { type: Boolean, default: false },
   defaultPaymentMethod: {
     type: String,

@@ -4,11 +4,14 @@ node_modules/
 # Environment variables
 .env
 .env.*
-!.env.example
 
 # Build outputs
 dist/
 build/
+desktop/dist-installer/
+desktop/dist-app/
+desktop/frontend-dist/
+admin-keygen/
 
 # Logs
 *.log

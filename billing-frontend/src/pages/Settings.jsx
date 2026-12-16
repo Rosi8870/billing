@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import api from "../api/axios";
-import { Settings as SettingsIcon, Save, Lock, Users, UserPlus, Trash2, Receipt, Download, Upload, Keyboard, RotateCcw } from "lucide-react";
+import { Settings as SettingsIcon, Save, Lock, Users, UserPlus, Trash2, Receipt, Download, Upload, Keyboard, RotateCcw, KeyRound, Database, FolderOpen, RefreshCw } from "lucide-react";
 import { useToast } from "../components/ui/toastContext";
 import { AuthContext } from "../context/authContextObject";
 import Dropdown from "../components/ui/Dropdown";
@@ -32,6 +32,7 @@ export default function Settings() {
     currencySymbol: "₹",
     defaultGstPercent: 0,
     receiptFooter: "Thank you for your business!",
+    whiteLabel: false,
     autoPrint: false,
     defaultPaymentMethod: "Cash",
     defaultBillStatus: "Paid",
@@ -50,6 +51,12 @@ export default function Settings() {
   const [staffLoading, setStaffLoading] = useState(false);
   const { user } = useContext(AuthContext);
   const isAdmin = user?.role === "admin";
+  const isDemoUser = user?.email?.toLowerCase() === "demo@softgenz.com";
+  const isDesktop = import.meta.env.VITE_APP_MODE === "desktop";
+  const [licenseInfo, setLicenseInfo] = useState(null);
+  const [newLicenseKey, setNewLicenseKey] = useState("");
+  const [licenseSaving, setLicenseSaving] = useState(false);
+  const [autoBackup, setAutoBackup] = useState({ backupFolder: "", lastSyncedAt: null });
   const toast = useToast();
 
   useEffect(() => {
@@ -68,13 +75,26 @@ export default function Settings() {
         toast.show("error", "Failed to load settings");
       });
 
-    if (isAdmin) {
+    if (isAdmin && !isDemoUser) {
       api
         .get("/auth/users")
         .then((res) => setStaff(res.data || []))
         .catch(() => {});
     }
-  }, [toast, isAdmin]);
+
+    if (isDesktop) {
+      api
+        .get("/license/status")
+        .then((res) => setLicenseInfo(res.data))
+        .catch(() => {});
+      if (isAdmin) {
+        api
+          .get("/settings/auto-backup")
+          .then((res) => setAutoBackup(res.data || { backupFolder: "", lastSyncedAt: null }))
+          .catch(() => {});
+      }
+    }
+  }, [toast, isAdmin, isDemoUser, isDesktop]);
 
   useEffect(() => {
     if (!capturingKey) return;
@@ -440,6 +460,23 @@ export default function Settings() {
             />
           </label>
 
+          {isAdmin && (
+            <label className="flex items-center justify-between p-3 rounded-xl bg-[#09090b] border border-white/[0.08] cursor-pointer">
+              <div>
+                <p className="text-xs font-bold text-white">White-Label Receipts</p>
+                <p className="text-[11px] text-zinc-500">
+                  Hide &ldquo;Powered by SoftGenz&rdquo; footer on printed receipts &amp; PDFs
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={Boolean(settings.whiteLabel)}
+                onChange={(e) => setSettings({ ...settings, whiteLabel: e.target.checked })}
+                className="h-4 w-4 accent-amber-400"
+              />
+            </label>
+          )}
+
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <button
               onClick={handleSave}
@@ -464,6 +501,49 @@ export default function Settings() {
                 <Download size={14} />
                 {backingUp ? "Exporting..." : "Export Backup"}
               </button>
+              {isDesktop && isAdmin && (
+                <>
+                  <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const res = await api.get("/settings/db-backup", { responseType: "blob" });
+                      const url = URL.createObjectURL(res.data);
+                      const a = document.createElement("a");
+                      a.href = url;
+                      a.download = `softgenz-backup-${new Date().toISOString().slice(0, 10)}.db`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                      toast.show("success", "SQLite database backup downloaded");
+                    } catch {
+                      toast.show("error", "Failed to download database backup");
+                    }
+                  }}
+                  className="inline-flex items-center gap-2 rounded-xl px-3.5 py-2 font-bold text-xs bg-white/5 hover:bg-white/10 text-emerald-400 border border-emerald-500/25 transition-all"
+                >
+                  <Database size={14} />
+                  Backup .db
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const filePath = await window.electronAPI?.chooseDbFile?.();
+                    if (!filePath) return;
+                    try {
+                      await api.post("/settings/db-restore", { filePath });
+                      toast.show("success", "Database restored! Reloading...");
+                      setTimeout(() => window.location.reload(), 900);
+                    } catch (err) {
+                      toast.show("error", err.response?.data?.msg || "Invalid .db file");
+                    }
+                  }}
+                  className="inline-flex items-center gap-2 rounded-xl px-3.5 py-2 font-bold text-xs bg-white/5 hover:bg-white/10 text-sky-400 border border-sky-500/25 transition-all"
+                >
+                  <Upload size={14} />
+                    Restore .db
+                  </button>
+                </>
+              )}
               <input
                 ref={restoreInputRef}
                 type="file"
@@ -482,6 +562,80 @@ export default function Settings() {
               </button>
             </div>
           </div>
+
+          {isDesktop && isAdmin && (
+            <div className="p-3.5 rounded-xl bg-[#09090b] border border-white/[0.08] space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold text-white">Live Auto-Backup Folder Sync</p>
+                  <p className="text-[11px] text-zinc-500">
+                    Automatically saves <code className="text-zinc-300">softgenz-live-backup.db</code> after every bill or edit
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const folder = await window.electronAPI?.chooseBackupFolder?.();
+                      if (!folder) return;
+                      try {
+                        const res = await api.post("/settings/auto-backup", { backupFolder: folder });
+                        setAutoBackup(res.data);
+                        toast.show("success", "Live backup folder enabled & synced");
+                      } catch {
+                        toast.show("error", "Failed to save backup folder");
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-xs"
+                  >
+                    <FolderOpen size={13} />
+                    Browse Folder
+                  </button>
+                  {autoBackup.backupFolder && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            const res = await api.post("/settings/auto-backup", { syncNow: true });
+                            setAutoBackup(res.data);
+                            toast.show("success", "Synced live backup now");
+                          } catch {
+                            toast.show("error", "Sync failed");
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white font-semibold text-xs"
+                      >
+                        <RefreshCw size={12} />
+                        Sync
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const res = await api.post("/settings/auto-backup", { backupFolder: "" });
+                          setAutoBackup(res.data);
+                          toast.show("success", "Auto-backup disabled");
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 font-semibold text-xs"
+                      >
+                        Disable
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+              {autoBackup.backupFolder && (
+                <div className="text-[11px] text-zinc-400 font-mono truncate">
+                  Folder: <span className="text-emerald-400">{autoBackup.backupFolder}</span>
+                  {autoBackup.lastSyncedAt && (
+                    <span className="ml-2 text-zinc-500 font-sans">
+                      (Last synced: {new Date(autoBackup.lastSyncedAt).toLocaleTimeString()})
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* POS HOTKEYS EDITOR */}
@@ -544,8 +698,95 @@ export default function Settings() {
           </div>
         </div>
 
-        {/* RIGHT: PASSWORD & STAFF MANAGEMENT */}
-        <div className="lg:col-span-12 grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* SOFTWARE LICENSE (DESKTOP ONLY) */}
+        {isDesktop && licenseInfo?.license && (
+          <div className="lg:col-span-12 pro-card p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/[0.07]">
+              <div className="flex items-center gap-2.5">
+                <KeyRound size={17} className="text-amber-400" />
+                <div>
+                  <h2 className="text-base font-bold text-white">Software License</h2>
+                  <p className="text-[11px] text-zinc-500">
+                    Offline desktop activation status and key renewal
+                  </p>
+                </div>
+              </div>
+              <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/20">
+                {licenseInfo.license.plan}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+              <div className="p-3 rounded-xl bg-[#09090b] border border-white/[0.07]">
+                <p className="text-zinc-500 uppercase text-[10px] font-bold">Licensed To</p>
+                <p className="text-white font-semibold mt-0.5">
+                  {licenseInfo.license.shopName || settings.businessName || "SoftGenz Store"}
+                </p>
+              </div>
+              <div className="p-3 rounded-xl bg-[#09090b] border border-white/[0.07]">
+                <p className="text-zinc-500 uppercase text-[10px] font-bold">License Key</p>
+                <p className="text-amber-400 font-mono font-semibold mt-0.5">
+                  {licenseInfo.license.maskedKey}
+                </p>
+              </div>
+              <div className="p-3 rounded-xl bg-[#09090b] border border-white/[0.07]">
+                <p className="text-zinc-500 uppercase text-[10px] font-bold">Machine ID</p>
+                <p className="text-zinc-200 font-mono font-semibold mt-0.5">
+                  {licenseInfo.machineId || "-"}
+                </p>
+              </div>
+              <div className="p-3 rounded-xl bg-[#09090b] border border-white/[0.07]">
+                <p className="text-zinc-500 uppercase text-[10px] font-bold">Validity</p>
+                <p className="text-white font-semibold mt-0.5">
+                  {licenseInfo.license.expiresAt
+                    ? `Expires ${new Date(licenseInfo.license.expiresAt).toLocaleDateString()}`
+                    : "Lifetime Access"}
+                </p>
+              </div>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!newLicenseKey.trim()) return;
+                try {
+                  setLicenseSaving(true);
+                  const res = await api.post("/license/activate", {
+                    licenseKey: newLicenseKey,
+                    shopName: settings.businessName || licenseInfo.license.shopName || "",
+                  });
+                  setLicenseInfo((prev) => ({ ...prev, activated: true, license: res.data.license }));
+                  setNewLicenseKey("");
+                  toast.show("success", "License key updated");
+                } catch (err) {
+                  toast.show("error", err.response?.data?.msg || "Invalid license key");
+                } finally {
+                  setLicenseSaving(false);
+                }
+              }}
+              className="flex flex-col sm:flex-row gap-2.5"
+            >
+              <input
+                type="text"
+                value={newLicenseKey}
+                onChange={(e) => setNewLicenseKey(e.target.value)}
+                placeholder="Enter new license key (SGZ1-XX-XXXXXXXX-XXXXXXXX)"
+                className="input flex-1 font-mono uppercase text-xs"
+              />
+              <button
+                type="submit"
+                disabled={licenseSaving}
+                className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-xs shrink-0"
+              >
+                {licenseSaving ? "Updating..." : "Update License Key"}
+              </button>
+            </form>
+          </div>
+        )}
+
+        {/* RIGHT: PASSWORD & STAFF MANAGEMENT (HIDDEN IN DEMO) */}
+        {!isDemoUser && (
+          <div className="lg:col-span-12 grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* CHANGE PASSWORD */}
           <form onSubmit={handlePasswordChange} className="lg:col-span-6 pro-card p-5 space-y-4">
             <div className="flex items-center gap-2.5 pb-3 border-b border-white/[0.07]">
@@ -674,7 +915,8 @@ export default function Settings() {
               </div>
             </div>
           )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import api from "../api/axios";
 import {
   Edit2,
@@ -8,6 +8,7 @@ import {
   Plus,
   Search,
   Download,
+  Upload,
   Barcode,
   Wand2,
   Camera,
@@ -25,6 +26,7 @@ export default function Products() {
   const [allCategories, setAllCategories] = useState(["All"]);
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
+  const csvImportRef = useRef(null);
   const [form, setForm] = useState({
     name: "",
     barcode: "",
@@ -258,6 +260,46 @@ export default function Products() {
     URL.revokeObjectURL(url);
   };
 
+  const handleImportCSV = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const lines = text.split(/\r?\n/).filter((l) => l.trim());
+      if (lines.length < 2) {
+        toast.show("error", "CSV must include a header row and at least one product");
+        return;
+      }
+      const headers = lines[0].split(",").map((h) => h.trim().replace(/^"|"$/g, "").toLowerCase());
+      const items = lines.slice(1).map((line) => {
+        const cols = line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
+        const row = {};
+        headers.forEach((h, i) => {
+          row[h] = cols[i] ?? "";
+        });
+        return {
+          name: row.name || row.product || row["product name"] || "",
+          barcode: row.barcode || row.sku || "",
+          category: row.category || "General",
+          unit: row.unit || "pcs",
+          costPrice: Number(row.costprice || row.cost || 0),
+          price: Number(row.price || row.sellprice || row.mrp || 0),
+          gstPercent: Number(row.gstpercent || row.gst || 0),
+          stock: Number(row.stock || row.qty || 0),
+          lowStockThreshold: Number(row.lowstockthreshold || row.lowstock || 10),
+          expiryDate: row.expirydate || row.expiry || "",
+        };
+      });
+      const res = await api.post("/products/bulk", { items });
+      toast.show("success", `Imported ${res.data.created} products (${res.data.skipped} skipped)`);
+      loadProducts(1);
+    } catch (err) {
+      toast.show("error", err.response?.data?.msg || "Failed to import CSV");
+    } finally {
+      e.target.value = "";
+    }
+  };
+
   const categories = allCategories;
   const filteredProducts = products;
 
@@ -272,6 +314,20 @@ export default function Products() {
             className="inline-flex items-center gap-2 px-3.5 py-2 bg-[#121216] border border-white/10 hover:border-amber-400/40 text-amber-400 rounded-xl transition-all text-xs font-bold"
           >
             <Printer size={15} /> Print Labels
+          </button>
+          <input
+            ref={csvImportRef}
+            type="file"
+            accept=".csv,text/csv"
+            onChange={handleImportCSV}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => csvImportRef.current?.click()}
+            className="inline-flex items-center gap-2 px-3.5 py-2 bg-[#121216] border border-white/10 hover:border-white/20 text-zinc-200 rounded-xl transition-all text-xs font-bold"
+          >
+            <Upload size={15} /> Import CSV
           </button>
           <button
             onClick={exportCSV}

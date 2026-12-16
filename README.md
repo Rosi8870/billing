@@ -2,6 +2,13 @@
 
 An open-source, full-stack Point of Sale (POS), inventory, and GST billing web application built with React, Node.js, Express, and MongoDB.
 
+## Demo Login
+
+Try the live web app or local setup with the built-in demo admin account (pre-filled on the login screen):
+
+- **Email**: `demo@softgenz.com`
+- **Password**: `demo123`
+
 ## Features
 
 - **POS & Quick Billing**: Fast invoice creation with keyboard shortcuts, item search, and barcode/SKU camera scanning (`html5-qrcode`).
