@@ -34,6 +34,7 @@ export default function Settings() {
     receiptFooter: "Thank you for your business!",
     whiteLabel: false,
     autoPrint: false,
+    silentPrint: false,
     defaultPaymentMethod: "Cash",
     defaultBillStatus: "Paid",
     receiptPaperWidth: "80mm",
@@ -460,6 +461,23 @@ export default function Settings() {
             />
           </label>
 
+          {isDesktop && (
+            <label className="flex items-center justify-between p-3 rounded-xl bg-[#09090b] border border-white/[0.08] cursor-pointer">
+              <div>
+                <p className="text-xs font-bold text-white">Silent Thermal Printing</p>
+                <p className="text-[11px] text-zinc-500">
+                  Skip Windows print dialog and print straight to your default 80mm/58mm printer
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={Boolean(settings.silentPrint)}
+                onChange={(e) => setSettings({ ...settings, silentPrint: e.target.checked })}
+                className="h-4 w-4 accent-amber-400"
+              />
+            </label>
+          )}
+
           {isAdmin && (
             <label className="flex items-center justify-between p-3 rounded-xl bg-[#09090b] border border-white/[0.08] cursor-pointer">
               <div>
@@ -835,6 +853,23 @@ export default function Settings() {
           </form>
 
           {/* STAFF MANAGEMENT (ADMIN ONLY) */}
+          {isDesktop && (
+            <label className="flex items-center justify-between p-3 rounded-xl bg-[#09090b] border border-white/[0.08] cursor-pointer">
+              <div>
+                <p className="text-xs font-bold text-white">Silent Thermal Printing</p>
+                <p className="text-[11px] text-zinc-500">
+                  Skip Windows print dialog and print straight to your default 80mm/58mm printer
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={Boolean(settings.silentPrint)}
+                onChange={(e) => setSettings({ ...settings, silentPrint: e.target.checked })}
+                className="h-4 w-4 accent-amber-400"
+              />
+            </label>
+          )}
+
           {isAdmin && (
             <div className="lg:col-span-6 pro-card p-5 space-y-4">
               <div className="flex items-center gap-2.5 pb-3 border-b border-white/[0.07]">

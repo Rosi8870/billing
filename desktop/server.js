@@ -104,6 +104,7 @@ const DEFAULT_SETTINGS = {
   invoicePrefix: "INV-",
   footerNote: "Thank you for your business!",
   whiteLabel: false,
+  silentPrint: false,
   hotkeys: {
     focusSearch: "F2",
     openScanner: "F4",
@@ -211,6 +212,9 @@ async function startDesktopServer({ storageDir, frontendDir, port = 0 }) {
       return res.json({ activated: false, hasAdmin, machineId, license: null });
     }
     const expired = lic.expiresAt ? new Date(lic.expiresAt) < new Date() : false;
+    const daysRemaining = lic.expiresAt
+      ? Math.ceil((new Date(lic.expiresAt).getTime() - Date.now()) / 86400000)
+      : null;
     res.json({
       activated: !expired,
       expired,
@@ -222,6 +226,7 @@ async function startDesktopServer({ storageDir, frontendDir, port = 0 }) {
         plan: lic.plan,
         machineLocked: String(lic.licenseKey || "").startsWith("SGZ2-"),
         expiresAt: lic.expiresAt,
+        daysRemaining,
         activatedAt: lic.activatedAt,
       },
     });

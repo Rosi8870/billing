@@ -531,12 +531,7 @@ export default function CreateInvoice() {
     window.open(url, "_blank");
   };
 
-  const printReceipt = (inv) => {
-    const win = window.open("", "_blank", "width=420,height=680");
-    if (!win) {
-      toast.show("error", "Please allow popups to print receipt");
-      return;
-    }
+  const printReceipt = async (inv) => {
     const bizName = settings?.businessName || "SoftGenz";
     const bizAddr = settings?.address || "";
     const bizPhone = settings?.phone || "";
@@ -558,7 +553,8 @@ export default function CreateInvoice() {
         : settings?.receiptPaperWidth === "A4"
         ? "680px"
         : "320px";
-    win.document.write(`
+    const useSilent = Boolean(settings?.silentPrint && window.electronAPI?.silentPrintHtml);
+    const receiptHtml = `
       <!doctype html>
       <html>
         <head>
@@ -603,10 +599,20 @@ export default function CreateInvoice() {
           <div class="footer">${settings?.receiptFooter || "Thank you for your business!"}${
       settings?.whiteLabel ? "" : '<div style="margin-top:4px;font-size:10px;color:#777;">Powered by SoftGenz</div>'
     }</div>
-          <script>window.onload = function(){ window.print(); };</script>
+          ${useSilent ? "" : "<script>window.onload = function(){ window.print(); };</script>"}
         </body>
       </html>
-    `);
+    `;
+    if (useSilent) {
+      await window.electronAPI.silentPrintHtml({ html: receiptHtml, silent: true });
+      return;
+    }
+    const win = window.open("", "_blank", "width=420,height=680");
+    if (!win) {
+      toast.show("error", "Please allow popups to print receipt");
+      return;
+    }
+    win.document.write(receiptHtml);
     win.document.close();
   };
 

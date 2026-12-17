@@ -67,6 +67,29 @@ app.whenReady().then(async () => {
     return result.filePaths[0];
   });
 
+  ipcMain.handle("silent-print-html", async (_, payload) => {
+    const html = String(payload?.html || "");
+    const silent = payload?.silent !== false;
+    if (!html) return false;
+    return new Promise((resolve) => {
+      const printWin = new BrowserWindow({
+        show: false,
+        webPreferences: { sandbox: true },
+      });
+      printWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+      printWin.webContents.once("did-finish-load", () => {
+        printWin.webContents.print({ silent, printBackground: true }, (success) => {
+          if (!printWin.isDestroyed()) printWin.close();
+          resolve(Boolean(success));
+        });
+      });
+      printWin.webContents.once("did-fail-load", () => {
+        if (!printWin.isDestroyed()) printWin.close();
+        resolve(false);
+      });
+    });
+  });
+
   try {
     await createWindow();
   } catch (err) {

@@ -12,6 +12,7 @@ const settingsSchema = new mongoose.Schema({
   receiptFooter: { type: String, default: "Thank you for your business!" },
   whiteLabel: { type: Boolean, default: false },
   autoPrint: { type: Boolean, default: false },
+  silentPrint: { type: Boolean, default: false },
   defaultPaymentMethod: {
     type: String,
     enum: ["Cash", "UPI", "Card", "Credit"],
